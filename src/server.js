@@ -186,4 +186,4 @@ setInterval(() => {
   for (const [id, room] of rooms) if (!room.sockets.size && now - room.touched > ROOM_TTL) rooms.delete(id);
 }, 30000);
 
-server.listen(PORT, () => console.log(`Order Cards listening on :${PORT}`));
+server.listen(PORT, () => console.log(`Chess Deck listening on :${PORT}`));

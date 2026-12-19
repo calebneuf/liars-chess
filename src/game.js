@@ -1,4 +1,4 @@
-// Order Cards: chess where every move is backed by a face-down card.
+// Chess Deck: chess where every move is backed by a face-down card.
 // The server holds the whole game, including both hands, so neither
 // player's browser ever learns the other player's cards.
 const { Chess } = require('chess.js');

@@ -1,4 +1,4 @@
-# Order Cards
+# Chess Deck
 
 Two-player online chess where every move is played with a face-down card, and any card can be a lie.
 

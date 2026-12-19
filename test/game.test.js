@@ -1,4 +1,4 @@
-// Plain-node checks of the Order Cards rules. Run: npm test
+// Plain-node checks of the Chess Deck rules. Run: npm test
 const assert = require('assert');
 const { Game } = require('../src/game');
 
