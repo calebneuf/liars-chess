@@ -110,6 +110,18 @@ wss.on('connection', (ws) => {
         case 'doubt':
           g.doubt(c);
           break;
+        case 'reveal':
+          g.reveal(c);
+          break;
+        case 'double':
+          g.double(c);
+          break;
+        case 'call':
+          g.call(c);
+          break;
+        case 'backoff':
+          g.backOff(c);
+          break;
         case 'resign':
           g.resign(c);
           break;

@@ -1,6 +1,7 @@
 {
   const $ = (id) => document.getElementById(id);
-  const NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
+  const NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King', w: 'Wild' };
+  const DECK = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1, w: 1 };
   const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   const START = { p: 8, n: 2, b: 2, r: 2, q: 1 };
   const FILES = 'abcdefgh';
@@ -74,6 +75,10 @@
   function faceHTML(type, color) {
     const t = okType(type);
     const c = color === 'b' ? 'b' : 'w';
+    if (t === 'w') {
+      const minis = ['n', 'b', 'r', 'q'].map((x) => `<i class="pc-${c}${x}"></i>`).join('');
+      return `<div class="face t-w"><div class="tag">Wild</div><div class="art wildart">${minis}</div><div class="crn">★</div><div class="crn r">★</div></div>`;
+    }
     return `<div class="face t-${t}"><div class="tag">${NAMES[t]}</div><div class="art pc-${c}${t}"></div><div class="crn">${t.toUpperCase()}</div><div class="crn r">${t.toUpperCase()}</div></div>`;
   }
   function makeCard(type, color) {
@@ -475,7 +480,7 @@
     }
 
     // ----- hand -----
-    const isBluff = (cardType) => selSq && pos[selSq] && pos[selSq].type !== cardType;
+    const isBluff = (cardType) => cardType !== 'w' && selSq && pos[selSq] && pos[selSq].type !== cardType;
     function layoutHand() {
       if (!S) return;
       const els = S.hand.map((c) => handEls.get(c.id)).filter(Boolean);
@@ -510,7 +515,7 @@
           const from = el.querySelector('.face').getBoundingClientRect();
           el.remove();
           flyCard(from, slotEl.getBoundingClientRect(), faceHTML(el.dataset.type, me), () => renderSlot());
-        } else if (ev && ev.lost && ev.lost.includes(id)) {
+        } else if (ev && ((ev.lost && ev.lost.includes(id)) || (ev.audit && ev.audit.lost && ev.audit.lost.includes(id)))) {
           burn(el);
         } else {
           el.remove();
@@ -595,13 +600,15 @@
     function renderSlot(ev) {
       const label = $('slotLabel');
       if (ev && ev.type === 'doubt') {
+        slotEl.dataset.stage = '';
         reveal = { type: ev.card.type, color: other(ev.by), honest: ev.honest };
-        slotEl.innerHTML = `<div class="flip"><div class="cardback"></div>${faceHTML(reveal.type, reveal.color)}</div><div class="verdict ${reveal.honest ? 'good' : 'bad'}">${reveal.honest ? 'Honest' : 'Bluff!'}</div>`;
+        slotEl.innerHTML = `<div class="flip"><div class="cardback"></div>${faceHTML(reveal.type, reveal.color)}</div><div class="verdict ${reveal.honest ? 'good' : 'bad'}">${reveal.honest ? 'Honest' : 'Bluff!'}${ev.doubled ? ' ×2' : ''}</div>`;
         label.textContent = 'Flipped';
         requestAnimationFrame(() => requestAnimationFrame(() => slotEl.querySelector('.flip')?.classList.add('open')));
         return;
       }
       const p = S.pending;
+      slotEl.dataset.stage = p ? p.stage : '';
       if (p) {
         reveal = null;
         if (p.by === me) {
@@ -627,7 +634,7 @@
       el.innerHTML = `<div class="avatar ${color} pc-${color}k"></div><div class="pinfo"><div class="pname"><span class="dot"></span><span class="nm"></span></div><div class="caps"></div></div><div class="minihand"></div>${S.clock ? `<div class="clk" data-c="${color}" role="timer" aria-label="${color === 'w' ? 'White' : 'Black'} clock"></div>` : ''}`;
       el.querySelector('.nm').textContent = name + (mine && p && p.name ? ' (you)' : '');
       el.querySelector('.dot').classList.toggle('on', !!(p && p.online));
-      el.classList.toggle('turn', !S.result && S.turn === color && !!players.w && !!players.b);
+      el.classList.toggle('turn', !S.result && (S.actor || S.turn) === color && !!players.w && !!players.b);
       // pieces this colour has taken
       const cnt = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
       let mat = { w: 0, b: 0 };
@@ -672,6 +679,48 @@
     }
     setInterval(paintClocks, 100);
 
+    // The claim ledger: what anyone can count about each deck since its last
+    // reshuffle. A type past its card count is a lie, or the wild.
+    function renderLedger() {
+      const box = $('ledger');
+      if (!S.ledger) return;
+      const playing = me === 'w' || me === 'b';
+      const order = playing ? [other(me), me] : ['w', 'b'];
+      box.innerHTML = '';
+      for (const c of order) {
+        const L = S.ledger[c];
+        const who = playing ? (c === me ? 'Your claims' : 'Their claims') : c === 'w' ? 'White' : 'Black';
+        const el = document.createElement('div');
+        el.className = 'lg' + (L.sureLie ? ' sure' : L.overBy ? ' over' : '');
+        el.innerHTML = `<div class="lgh"><b></b><span></span></div><div class="lgrow"></div>`;
+        el.querySelector('b').textContent = who;
+        el.querySelector('span').textContent = `Deck ${L.draw} · Discard ${L.discard}${L.cycle > 1 ? ' · Shuffle ' + L.cycle : ''}`;
+        const row = el.querySelector('.lgrow');
+        for (const r of L.rows) {
+          const chip = document.createElement('span');
+          chip.className = 'lc t-' + r.type + (r.used > r.max ? ' x' : r.used === r.max ? ' full' : '');
+          chip.title = `${NAMES[r.type]}: ${r.used} claimed of ${r.max} card${r.max > 1 ? 's' : ''}`;
+          chip.innerHTML = `<i class="pc-${c}${r.type}"></i>`;
+          chip.append(`${r.used}/${r.max}`);
+          row.append(chip);
+        }
+        const w = document.createElement('span');
+        w.className = 'lc t-w' + (L.wildSeen ? ' full' : '');
+        w.title = 'Wild card: flipped ' + L.wildSeen + ' of 1';
+        w.textContent = `★ ${L.wildSeen}/1`;
+        row.append(w);
+        if (L.overBy) {
+          const n = document.createElement('div');
+          n.className = 'lgnote';
+          n.textContent = L.sureLie
+            ? `${L.overBy} claim${L.overBy > 1 ? 's' : ''} over the deck. At least one unflipped card is a lie.`
+            : 'One claim over the deck: a lie, or the wild.';
+          el.append(n);
+        }
+        box.append(el);
+      }
+    }
+
     function renderMoves() {
       const box = $('moves');
       box.innerHTML = '';
@@ -707,7 +756,20 @@
         mark.className = 'mark';
         if (e.status === 'honest') { mark.classList.add('good'); mark.textContent = '✓'; mark.title = 'Doubted, was honest'; }
         if (e.status === 'caught') { mark.classList.add('bad'); mark.textContent = '✗'; mark.title = 'Caught bluffing, move undone'; }
-        if (e.status === 'accepted' && e.card && e.card !== e.piece) { mark.textContent = 'lie'; mark.style.color = 'var(--gold)'; mark.title = 'A bluff nobody caught'; }
+        if ((e.status === 'accepted' || e.status === 'backed') && e.card && e.card !== e.piece && e.card !== 'w') {
+          mark.textContent = e.audited ? 'lie, audited' : 'lie';
+          mark.style.color = 'var(--gold)';
+          mark.title = e.audited ? 'An uncaught bluff, found in the audit' : 'A bluff nobody caught';
+        }
+        if (e.status === 'challenged') { mark.textContent = '?!'; mark.style.color = 'var(--gold)'; mark.title = 'Being doubted'; }
+        if (e.doubled) {
+          const x = document.createElement('span');
+          x.className = 'mark';
+          x.style.color = 'var(--gold)';
+          x.textContent = e.status === 'backed' ? '×2, backed off' : '×2';
+          x.title = 'Doubled';
+          mv.append(x);
+        }
         if (mark.textContent) mv.append(mark);
         cell.append(mv);
       }
@@ -716,6 +778,8 @@
 
     function renderStatus() {
       const st = $('status');
+      const P = S.pending;
+      const stage = P ? P.stage : null;
       const playing = me === 'w' || me === 'b';
       const both = players.w && players.b;
       let main = '';
@@ -729,8 +793,24 @@
       } else if (!both) {
         main = 'Waiting for your friend to join.';
         sub = 'Send them the link.';
+      } else if (stage === 'challenged') {
+        if (P.by === me) {
+          main = 'They doubt your card!';
+          sub = 'Flip it now, or double the stakes: they then call (loser pays double) or back off (they lose 1 card).';
+        } else {
+          main = 'You doubted their card.';
+          sub = 'Waiting: will they flip it or double?';
+        }
+      } else if (stage === 'doubled') {
+        if (P.by === me) {
+          main = 'You doubled.';
+          sub = 'Waiting: will they call or back off?';
+        } else {
+          main = 'They doubled!';
+          sub = 'Call: the card flips and the loser pays double (a liar loses 4 cards, you lose 2 if it was honest). Back off: you lose 1 card and the move stands.';
+        }
       } else if (S.turn === me) {
-        if (S.pending && S.pending.by !== me) {
+        if (P && P.by !== me) {
           main = S.legal.length ? 'They played a card face-down.' : 'They played a card. You have no moves.';
           sub = S.legal.length ? 'Doubt it, or reply with your own move (that accepts it).' : 'Doubt it, or accept and the game ends.';
         } else {
@@ -739,15 +819,17 @@
         }
         const card = S.hand.find((c) => c.id === selCard);
         if (card && selSq && pos[selSq]) {
-          if (card.type !== pos[selSq].type) {
+          const what = NAMES[pos[selSq].type].toLowerCase();
+          if (card.type === 'w') sub = `Wild card on a ${what}: always honest.`;
+          else if (card.type !== pos[selSq].type) {
             warn = S.check
-              ? `Bluff out of check: ${NAMES[okType(card.type)]} card on a ${NAMES[pos[selSq].type].toLowerCase()}. If caught, you lose the game.`
-              : `Bluff: ${NAMES[okType(card.type)]} card on a ${NAMES[pos[selSq].type].toLowerCase()}. If caught, the move is undone and you lose 2 cards.`;
+              ? `Bluff out of check: ${NAMES[okType(card.type)]} card on a ${what}. If caught, you lose the game.`
+              : `Bluff: ${NAMES[okType(card.type)]} card on a ${what}. If caught, the move is undone and you lose 2 cards (4 if doubled).`;
           } else sub = `Honest: ${NAMES[okType(card.type)]} card.`;
         }
       } else {
-        main = S.pending && S.pending.by === me ? 'Your card is on the table.' : "Opponent's move.";
-        sub = S.pending && S.pending.by === me ? 'Waiting to see if they doubt it.' : '';
+        main = P && P.by === me ? 'Your card is on the table.' : "Opponent's move.";
+        sub = P && P.by === me ? 'Waiting to see if they doubt it.' : '';
       }
       st.textContent = main;
       if (sub) {
@@ -761,7 +843,20 @@
         s.textContent = warn;
         st.append(s);
       }
-      $('decide').hidden = !(playing && both && !S.result && S.pending && S.pending.by !== me);
+      // The two buttons depend on where the doubt stands and whose call it is.
+      let btns = null;
+      if (playing && both && !S.result && P) {
+        if (stage === 'open' && P.by !== me) btns = [['doubt', 'Doubt it', 'red'], ['accept', 'Accept', '']];
+        if (stage === 'challenged' && P.by === me) btns = [['double', 'Double ×2', 'gold'], ['reveal', 'Flip it', 'grey']];
+        if (stage === 'doubled' && P.by !== me) btns = [['call', 'Call', 'red'], ['backoff', 'Back off (−1)', 'grey']];
+      }
+      const decide = $('decide');
+      const key = btns ? btns.map((b) => b[0]).join() : '';
+      if (decide.dataset.key !== key) {
+        decide.dataset.key = key;
+        decide.innerHTML = btns ? btns.map(([t, label, cls]) => `<button class="btn ${cls}" data-t="${t}" type="button">${label}</button>`).join('') : '';
+      }
+      decide.hidden = !btns;
       $('drawAsk').hidden = !(playing && !S.result && S.drawOffer && S.drawOffer !== me);
       $('drawBtn').disabled = !playing || !both || !!S.result || S.drawOffer === me;
       $('resignBtn').disabled = !playing || !both || !!S.result;
@@ -794,7 +889,7 @@
       const s = $('stamp');
       s.hidden = false;
       s.textContent = text;
-      s.className = 'stamp ' + (good ? 'good' : 'bad');
+      s.className = 'stamp ' + (good === null ? 'gold' : good ? 'good' : 'bad');
       restart(s, 'stamp');
       clearTimeout(stamp.t);
       stamp.t = setTimeout(() => (s.hidden = true), 1700);
@@ -852,22 +947,53 @@
       $('tcinfo').textContent = S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock';
       $('invite').querySelector('p').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + '. The game starts when they open it.';
       renderMoves();
+      renderLedger();
       renderStatus();
       renderResult();
 
       if (ev && ev.type === 'doubt') {
+        const x2 = ev.doubled ? ' ×2' : '';
+        const liarLoses = ev.doubled ? 4 : 2;
+        const doubterLoses = ev.doubled ? '2 cards' : 'a card';
         setTimeout(() => {
           if (ev.honest) {
             sfx.honest();
-            stamp('HONEST', true);
+            stamp('HONEST' + x2, true);
           } else {
             sfx.bluff();
-            stamp('BLUFF!', false);
+            stamp('BLUFF!' + x2, false);
             restart($('boardwrap'), 'shake');
           }
         }, 450);
-        if (ev.by === me) toast(ev.honest ? 'Their card was honest. You lose a card.' : 'Caught them! Move undone, they lose 2 cards.');
-        else toast(ev.honest ? 'They doubted you, and you were honest. They lose a card.' : 'Caught! Your move is undone and you lose 2 cards.');
+        if (ev.by === me) toast(ev.honest ? `Their card was honest. You lose ${doubterLoses}.` : `Caught them! Move undone, they lose ${liarLoses} cards.`);
+        else toast(ev.honest ? `You were honest. They lose ${doubterLoses}.` : `Caught! Your move is undone and you lose ${liarLoses} cards.`);
+      }
+      if (ev && ev.type === 'challenge') {
+        sfx.select();
+        stamp('DOUBT?', null);
+        if (ev.by !== me) toast('They doubt your card. Flip it, or double?');
+      }
+      if (ev && ev.type === 'double') {
+        sfx.deal(0);
+        sfx.deal(2);
+        stamp('DOUBLE ×2', null);
+        restart(slotEl, 'wiggle');
+        if (ev.by !== me) toast('They doubled! Call, or back off?');
+      }
+      if (ev && ev.type === 'backoff') {
+        toast(ev.by === me ? 'You backed off and lose a card. The move stands.' : 'They backed off and lose a card. Your secret is safe.');
+      }
+      if (ev && ev.type === 'play' && ev.audit) {
+        const a = ev.audit;
+        const mine = a.color === me;
+        const whose = mine ? 'Your' : a.color === 'w' ? "White's" : "Black's";
+        setTimeout(() => {
+          stamp('AUDIT', a.lies ? false : true);
+          if (a.lies) { sfx.bluff(); restart($('boardwrap'), 'shake'); } else sfx.honest();
+        }, 650);
+        const lies = a.lies ? `${a.lies} uncaught lie${a.lies > 1 ? 's' : ''} found` : 'no lies found';
+        const cost = a.cost ? (mine ? `, you lose ${a.cost} card${a.cost > 1 ? 's' : ''}` : `, they lose ${a.cost} card${a.cost > 1 ? 's' : ''}`) : '';
+        toast(`Audit! ${whose} discard pile flipped: ${lies}${cost}. Check the move list.`);
       }
       if (ev && ev.type === 'drawOffer' && ev.by !== me) toast('Your opponent offers a draw.');
       if (ev && ev.type === 'drawDeclined') toast('Draw declined.');
@@ -878,8 +1004,13 @@
     }
 
     // ----- buttons -----
-    $('doubtBtn').addEventListener('click', () => send({ t: 'doubt' }));
-    $('acceptBtn').addEventListener('click', () => send({ t: 'accept' }));
+    $('decide').addEventListener('click', (e) => {
+      const t = e.target.closest('button')?.dataset.t;
+      if (t) {
+        sfx.select();
+        send({ t });
+      }
+    });
     $('drawBtn').addEventListener('click', () => {
       send({ t: 'draw' });
       toast('Draw offered.');

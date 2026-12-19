@@ -312,3 +312,41 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- wild card ---------- */
+.t-w { --tc: #d23f8f; }
+.face.t-w .tag { background: linear-gradient(90deg, #e0453a, #e07a26, #c9a227, #3f9a54, #3a78c9, #9b4ad1); }
+.wildart { display: grid; grid-template-columns: 1fr 1fr; place-items: center; padding: 8% 10% 14%; gap: 2%; }
+.wildart i { width: 100%; aspect-ratio: 1; background-size: contain; background-repeat: no-repeat; background-position: center; }
+
+/* ---------- doubt stages ---------- */
+.btn.gold { background: var(--gold); color: #2a1e00; box-shadow: 0 4px 0 #a8831a; }
+.stamp.gold { color: var(--gold); }
+.slotcard[data-stage="challenged"] > * { animation: jitter .5s ease-in-out infinite; }
+.slotcard[data-stage="doubled"] { border-color: var(--gold); }
+.slotcard[data-stage="doubled"] > * { box-shadow: 0 0 0 3px var(--gold), 0 0 26px #ffcf3faa; border-radius: 10px; animation: jitter .35s ease-in-out infinite; }
+.slotcard[data-stage="doubled"]::after {
+  content: "×2"; position: absolute; right: -10px; top: -10px; z-index: 4; background: var(--gold); color: #2a1e00;
+  font-weight: 900; font-size: 14px; border-radius: 999px; padding: 2px 7px; animation: pop .35s var(--spring) both;
+}
+@keyframes jitter { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+
+/* ---------- claim ledger ---------- */
+.ledger { display: grid; gap: 8px; }
+.lg { background: var(--panel2); border-radius: 8px; padding: 8px 10px; border: 2px solid transparent; transition: border-color .3s; }
+.lg.over { border-color: #e07a26; }
+.lg.sure { border-color: var(--red); }
+.lgh { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 6px; flex-wrap: wrap; }
+.lgh span { color: var(--muted); font-weight: 700; font-size: 13px; }
+.lgrow { display: flex; flex-wrap: wrap; gap: 5px; }
+.lc {
+  display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px 1px 2px; border-radius: 6px;
+  background: #34322f; color: #d6d5d1; font-weight: 900; font-size: 13px; font-variant-numeric: tabular-nums;
+  transition: background .3s, transform .3s var(--spring);
+}
+.lc i { width: 20px; height: 20px; background-size: contain; }
+.lc.t-w { padding-left: 6px; }
+.lc.full { background: #4a4844; color: #fff; }
+.lc.x { background: var(--red); color: #fff; transform: scale(1.08); animation: pop .4s var(--spring) both; }
+.lgnote { margin-top: 6px; font-size: 13px; font-weight: 800; color: #ffb27a; }
+.lg.sure .lgnote { color: #ff8f86; }
