@@ -13,8 +13,27 @@ const WRONG_DOUBT_DISCARD = 1;
 let nextCardId = 0;
 const other = (c) => (c === 'w' ? 'b' : 'w');
 
+// A time control is { base: ms per player, inc: ms added after each move },
+// or null for no clock. Anything outside sane bounds means no clock.
+function normTime(tc) {
+  if (!tc) return null;
+  const base = Math.round(Number(tc.base));
+  const inc = Math.round(Number(tc.inc) || 0);
+  if (!(base >= 15000 && base <= 3 * 3600000) || !(inc >= 0 && inc <= 60000)) return null;
+  return { base, inc };
+}
+
 class Game {
-  constructor() {
+  constructor(opts = {}) {
+    this.now = opts.now || Date.now;
+    this.tc = normTime(opts.time);
+    // Clocks: remaining ms per side. Nobody's clock runs until White has
+    // played a first move; after that the side to move is always on the clock,
+    // including while deciding whether to doubt.
+    this.clock = this.tc ? { w: this.tc.base, b: this.tc.base } : null;
+    this.running = null;
+    this.since = 0;
+    this.started = false;
     this.chess = new Chess();
     this.hands = { w: [], b: [] };
     this.pending = null; // the last move, waiting for the opponent to accept or doubt
@@ -101,11 +120,57 @@ class Game {
   bump(event) {
     this.seq++;
     this.event = { ...event, seq: this.seq };
+    this.syncClock();
+  }
+
+  // ----- clocks -----
+
+  // Charge the time since the last check to whoever is on the clock.
+  spend() {
+    const t = this.now();
+    if (this.clock && this.running) this.clock[this.running] -= t - this.since;
+    this.since = t;
+  }
+
+  // After anything changes: the side to move is on the clock, unless the
+  // game has not started or is over.
+  syncClock() {
+    if (!this.clock) return;
+    this.spend();
+    this.running = this.result || !this.started ? null : this.chess.turn();
+  }
+
+  timeLeft(color) {
+    if (!this.clock) return null;
+    let ms = this.clock[color];
+    if (this.running === color) ms -= this.now() - this.since;
+    return Math.max(0, ms);
+  }
+
+  // A player whose clock hit zero loses, unless the other side cannot
+  // possibly mate (bare king, or king and one knight or bishop): then it is a draw.
+  checkFlag() {
+    if (!this.clock || !this.running || this.result) return false;
+    const c = this.running;
+    if (this.timeLeft(c) > 0) return false;
+    this.spend();
+    this.clock[c] = 0;
+    const opp = this.pieceCounts(other(c));
+    const extra = opp.p + opp.n + opp.b + opp.r + opp.q;
+    const cannotMate = extra === 0 || (extra === 1 && (opp.n === 1 || opp.b === 1));
+    this.result = cannotMate
+      ? { winner: null, reason: 'Time out vs insufficient material' }
+      : { winner: other(c), reason: 'Time out' };
+    if (this.pending) this.pending.entry.status = 'accepted';
+    this.pending = null;
+    this.bump({ type: 'end' });
+    return true;
   }
 
   // ----- actions -----
 
   play(color, cardId, from, to, promotion) {
+    if (this.checkFlag()) return;
     if (this.result) throw new Error('The game is over.');
     if (this.chess.turn() !== color) throw new Error('Not your turn.');
     if (this.pending && this.pending.by === color) throw new Error('Wait for your opponent.');
@@ -115,7 +180,7 @@ class Game {
     // Moving is how you accept your opponent's last move.
     if (this.pending) {
       this.resolveAccept();
-      if (this.result) return;
+      if (this.result) return this.bump({ type: 'accept', by: color });
     }
 
     const wasInCheck = this.chess.inCheck();
@@ -138,6 +203,11 @@ class Game {
     this.pending = { by: color, card, move, wasInCheck, entry };
     this.lastMove = { from: move.from, to: move.to };
     this.drawOffer = null;
+    if (this.clock) {
+      this.spend();
+      if (this.started) this.clock[color] += this.tc.inc;
+      this.started = true;
+    }
     this.bump({ type: 'play', by: color, cardId: card.id, drew, move: { from: move.from, to: move.to } });
   }
 
@@ -149,6 +219,7 @@ class Game {
   }
 
   accept(color) {
+    if (this.checkFlag()) return;
     if (this.result) throw new Error('The game is over.');
     if (!this.pending || this.pending.by === color) throw new Error('Nothing to accept.');
     this.resolveAccept();
@@ -156,6 +227,7 @@ class Game {
   }
 
   doubt(color) {
+    if (this.checkFlag()) return;
     if (this.result) throw new Error('The game is over.');
     const p = this.pending;
     if (!p || p.by === color) throw new Error('Nothing to doubt.');
@@ -255,9 +327,12 @@ class Game {
       })),
       result: this.result,
       drawOffer: this.drawOffer,
+      clock: this.clock
+        ? { w: this.timeLeft('w'), b: this.timeLeft('b'), running: this.running, base: this.tc.base, inc: this.tc.inc }
+        : null,
       event: this.event,
     };
   }
 }
 
-module.exports = { Game, NAMES, other };
+module.exports = { Game, NAMES, other, normTime };

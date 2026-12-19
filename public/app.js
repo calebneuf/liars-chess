@@ -96,6 +96,25 @@
     }
     return el;
   }
+  const TIME_ROWS = [
+    ['Bullet', ['1|0', '2|1']],
+    ['Blitz', ['3|0', '3|2', '5|0']],
+    ['Rapid', ['10|0', '15|10', '30|0']],
+    ['Casual', ['none']],
+  ];
+  function tcLabel(base, inc) {
+    const m = base / 60000;
+    const kind = m < 3 ? 'Bullet' : m < 10 ? 'Blitz' : 'Rapid';
+    return `${kind} ${Number.isInteger(m) ? m : m.toFixed(1)} | ${inc / 1000}`;
+  }
+  function fmtClock(ms) {
+    if (ms < 10000) return '0:0' + (Math.floor(ms / 100) / 10).toFixed(1);
+    const s = Math.ceil(ms / 1000);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  }
   function rulesInto(id) {
     $(id).append($('rulesTpl').content.cloneNode(true));
   }
@@ -110,6 +129,27 @@
     $('lobby').hidden = false;
     rulesInto('rulesLobby');
     $('name').value = store.get('oc-name') || '';
+    const pick = $('tcpick');
+    const saved = store.get('oc-time') || '10|0';
+    for (const [kind, opts] of TIME_ROWS) {
+      const row = document.createElement('div');
+      row.className = 'tcrow';
+      row.innerHTML =
+        `<span>${kind}</span>` +
+        opts
+          .map((v) => {
+            const [b, i] = v.split('|');
+            const aria = v === 'none' ? 'No clock' : `${kind}: ${b} minutes plus ${i} seconds a move`;
+            const text = v === 'none' ? 'No clock' : `${b} | ${i}`;
+            return `<label><input type="radio" name="tc" value="${v}" aria-label="${aria}"><b>${text}</b></label>`;
+          })
+          .join('');
+      if (kind === 'Casual') row.querySelector('label').style.gridColumn = 'span 3';
+      pick.append(row);
+    }
+    const chosen = pick.querySelector(`input[value="${CSS.escape(saved)}"]`) || pick.querySelector('input[value="10|0"]');
+    chosen.checked = true;
+    pick.addEventListener('change', () => sfx.select());
     const show = $('showcase');
     const types = ['n', 'b', 'k', 'q', 'r'];
     types.forEach((t, i) => {
@@ -138,7 +178,14 @@
       btn.disabled = true;
       store.set('oc-name', $('name').value.trim());
       try {
-        const r = await fetch('/api/new', { method: 'POST' });
+        const v = $('newForm').querySelector('input[name=tc]:checked').value;
+        store.set('oc-time', v);
+        const [base, inc] = v.split('|').map(Number);
+        const r = await fetch('/api/new', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ time: v === 'none' ? null : { base, inc } }),
+        });
         const { id } = await r.json();
         location.href = '/g/' + encodeURIComponent(id);
       } catch {
@@ -577,7 +624,7 @@
       const p = players[color];
       const mine = color === me;
       const name = p ? (p.name || (mine ? 'You' : color === 'w' ? 'White' : 'Black')) : 'Waiting for player…';
-      el.innerHTML = `<div class="avatar ${color} pc-${color}k"></div><div class="pinfo"><div class="pname"><span class="dot"></span><span class="nm"></span></div><div class="caps"></div></div><div class="minihand"></div>`;
+      el.innerHTML = `<div class="avatar ${color} pc-${color}k"></div><div class="pinfo"><div class="pname"><span class="dot"></span><span class="nm"></span></div><div class="caps"></div></div><div class="minihand"></div>${S.clock ? `<div class="clk" data-c="${color}" role="timer" aria-label="${color === 'w' ? 'White' : 'Black'} clock"></div>` : ''}`;
       el.querySelector('.nm').textContent = name + (mine && p && p.name ? ' (you)' : '');
       el.querySelector('.dot').classList.toggle('on', !!(p && p.online));
       el.classList.toggle('turn', !S.result && S.turn === color && !!players.w && !!players.b);
@@ -606,6 +653,24 @@
       const mh = el.querySelector('.minihand');
       if (!mine) for (let i = 0; i < (S.handCounts[color] || 0); i++) mh.insertAdjacentHTML('beforeend', '<div class="cardback"></div>');
     }
+
+    // Clocks count down locally between server updates; the server stays the
+    // judge of when a flag falls.
+    let clockAt = 0;
+    function paintClocks() {
+      if (!S || !S.clock) return;
+      const gone = performance.now() - clockAt;
+      for (const c of ['w', 'b']) {
+        const box = document.querySelector(`.clk[data-c="${c}"]`);
+        if (!box) continue;
+        const run = S.clock.running === c;
+        const ms = Math.max(0, S.clock[c] - (run ? gone : 0));
+        box.textContent = fmtClock(ms);
+        box.classList.toggle('on', run);
+        box.classList.toggle('low', ms < 20000);
+      }
+    }
+    setInterval(paintClocks, 100);
 
     function renderMoves() {
       const box = $('moves');
@@ -670,7 +735,7 @@
           sub = S.legal.length ? 'Doubt it, or reply with your own move (that accepts it).' : 'Doubt it, or accept and the game ends.';
         } else {
           main = 'Your move.';
-          sub = 'Pick a card, then move a piece.';
+          sub = 'Pick a card, then move a piece.' + (S.clock && !S.clock.running && !S.log.length ? ' Clocks start after this move.' : '');
         }
         const card = S.hand.find((c) => c.id === selCard);
         if (card && selSq && pos[selSq]) {
@@ -782,6 +847,10 @@
 
       plate($('oppPlate'), top);
       plate($('mePlate'), other(top));
+      clockAt = performance.now();
+      paintClocks();
+      $('tcinfo').textContent = S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock';
+      $('invite').querySelector('p').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + '. The game starts when they open it.';
       renderMoves();
       renderStatus();
       renderResult();

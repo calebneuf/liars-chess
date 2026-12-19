@@ -3,7 +3,7 @@ const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
 const { WebSocketServer } = require('ws');
-const { Game, other } = require('./game');
+const { Game, other, normTime } = require('./game');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -11,6 +11,7 @@ const ROOM_TTL = 1000 * 60 * 60 * 24; // drop rooms idle for a day
 
 const app = express();
 app.use(express.static(PUBLIC));
+app.use(express.json({ limit: '1kb' }));
 app.get('/g/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/health', (req, res) => res.send('ok'));
 
@@ -20,13 +21,18 @@ const newId = (n) => crypto.randomBytes(n).toString('base64url');
 app.post('/api/new', (req, res) => {
   let id;
   do id = newId(4).replace(/[-_]/g, 'x'); while (rooms.has(id));
-  rooms.set(id, makeRoom());
+  // body.time: { base: minutes, inc: seconds }, or null for no clock
+  const t = req.body && req.body.time;
+  const time = t ? normTime({ base: Number(t.base) * 60000, inc: Number(t.inc) * 1000 }) : null;
+  rooms.set(id, makeRoom(time));
   res.json({ id });
 });
 
-function makeRoom() {
+function makeRoom(time) {
   return {
-    game: new Game(),
+    time,
+    flagTimer: null,
+    game: new Game({ time }),
     seats: { w: null, b: null }, // { token, name }
     sockets: new Set(),
     touched: Date.now(),
@@ -45,7 +51,20 @@ function send(ws, msg) {
   if (ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 
+// Wake up when the player on the clock would run out, so a flag falls
+// even if nobody does anything.
+function watchClock(room) {
+  clearTimeout(room.flagTimer);
+  const g = room.game;
+  if (!g.running || g.result) return;
+  room.flagTimer = setTimeout(() => {
+    if (g === room.game && g.checkFlag()) broadcast(room);
+    else watchClock(room);
+  }, g.timeLeft(g.running) + 50);
+}
+
 function broadcast(room) {
+  watchClock(room);
   const online = { w: false, b: false };
   for (const ws of room.sockets) if (ws.color === 'w' || ws.color === 'b') online[ws.color] = true;
   const players = {
@@ -105,7 +124,7 @@ wss.on('connection', (ws) => {
           room.rematch.add(c);
           if (room.rematch.size === 2) {
             // New game, colours swapped.
-            room.game = new Game();
+            room.game = new Game({ time: room.time });
             room.seats = { w: room.seats.b, b: room.seats.w };
             room.rematch.clear();
             for (const s of room.sockets) if (s.color === 'w' || s.color === 'b') s.color = other(s.color);

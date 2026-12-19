@@ -23,11 +23,14 @@
       <h1>Chess where every move is a card, and any card can be a lie.</h1>
       <p class="lead">Play a card face-down, then move. Your friend can flip it. Get caught bluffing and the move is undone. Doubt an honest card and you pay for it.</p>
       <form id="newForm" class="newgame">
+        <fieldset class="tcpick" id="tcpick">
+          <legend>Time</legend>
+        </fieldset>
         <label for="name">Your name</label>
         <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="Player">
         <button class="btn big" type="submit">Play a friend</button>
       </form>
-      <p class="hint">You get a link to send. Colors are picked at random.</p>
+      <p class="hint">You get a link to send. Colors are picked at random. Clocks start after White's first move.</p>
     </div>
     <div class="showcase" aria-hidden="true" id="showcase"></div>
   </section>
@@ -68,6 +71,7 @@
       <button class="btn" id="drawYes" type="button">Accept draw</button>
       <button class="btn grey" id="drawNo" type="button">Decline</button>
     </div>
+    <div class="tcinfo" id="tcinfo"></div>
     <div class="moves" id="moves"></div>
     <div class="actions">
       <button class="btn grey" id="drawBtn" type="button">Offer draw</button>
@@ -87,6 +91,7 @@
     <li><b>Bluff.</b> The card does not have to match the piece you moved. Your opponent sees the move, not the card.</li>
     <li><b>Doubt.</b> Before replying, your opponent may flip the card. A lie gets the move undone, you lose the turn and 2 random cards. An honest card costs the doubter 1 random card.</li>
     <li><b>Out of check.</b> If you bluff your way out of check and get caught, your king falls and you lose.</li>
+    <li><b>Clock.</b> With a time control, the player to move is on the clock, including while deciding to doubt. The increment is added after each card you play. Run out and you lose, unless your opponent cannot mate: then it is a draw.</li>
     <li><b>Everything else is chess.</b> Checkmate, stalemate, castling, en passant, promotion, threefold repetition and the 50-move rule all apply. A move counts once it is accepted, and replying with your own move accepts it.</li>
   </ol>
 </template>
