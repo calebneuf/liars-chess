@@ -1,0 +1,170 @@
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const express = require('express');
+const { WebSocketServer } = require('ws');
+const { Game, other } = require('./game');
+
+const PORT = process.env.PORT || 3000;
+const PUBLIC = path.join(__dirname, '..', 'public');
+const ROOM_TTL = 1000 * 60 * 60 * 24; // drop rooms idle for a day
+
+const app = express();
+app.use(express.static(PUBLIC));
+app.get('/g/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
+app.get('/health', (req, res) => res.send('ok'));
+
+const rooms = new Map();
+const newId = (n) => crypto.randomBytes(n).toString('base64url');
+
+app.post('/api/new', (req, res) => {
+  let id;
+  do id = newId(4).replace(/[-_]/g, 'x'); while (rooms.has(id));
+  rooms.set(id, makeRoom());
+  res.json({ id });
+});
+
+function makeRoom() {
+  return {
+    game: new Game(),
+    seats: { w: null, b: null }, // { token, name }
+    sockets: new Set(),
+    touched: Date.now(),
+    rematch: new Set(),
+  };
+}
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws' });
+
+function cleanName(s) {
+  return String(s || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) || null;
+}
+
+function send(ws, msg) {
+  if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+}
+
+function broadcast(room) {
+  const online = { w: false, b: false };
+  for (const ws of room.sockets) if (ws.color === 'w' || ws.color === 'b') online[ws.color] = true;
+  const players = {
+    w: room.seats.w ? { name: room.seats.w.name, online: online.w } : null,
+    b: room.seats.b ? { name: room.seats.b.name, online: online.b } : null,
+  };
+  for (const ws of room.sockets) {
+    send(ws, {
+      t: 'state',
+      state: room.game.view(ws.color),
+      players,
+      rematch: [...room.rematch],
+    });
+  }
+}
+
+wss.on('connection', (ws) => {
+  ws.alive = true;
+  ws.on('pong', () => (ws.alive = true));
+
+  ws.on('message', (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (msg.t === 'join') return join(ws, msg);
+    const room = ws.room;
+    if (!room) return;
+    room.touched = Date.now();
+    const g = room.game;
+    const c = ws.color;
+    if (c !== 'w' && c !== 'b') return;
+    try {
+      switch (msg.t) {
+        case 'play':
+          g.play(c, Number(msg.cardId), String(msg.from), String(msg.to), msg.promotion ? String(msg.promotion) : null);
+          break;
+        case 'accept':
+          g.accept(c);
+          break;
+        case 'doubt':
+          g.doubt(c);
+          break;
+        case 'resign':
+          g.resign(c);
+          break;
+        case 'draw':
+          g.offerDraw(c);
+          break;
+        case 'drawAnswer':
+          g.answerDraw(c, !!msg.yes);
+          break;
+        case 'rematch':
+          if (!g.result) return;
+          room.rematch.add(c);
+          if (room.rematch.size === 2) {
+            // New game, colours swapped.
+            room.game = new Game();
+            room.seats = { w: room.seats.b, b: room.seats.w };
+            room.rematch.clear();
+            for (const s of room.sockets) if (s.color === 'w' || s.color === 'b') s.color = other(s.color);
+            for (const s of room.sockets) send(s, { t: 'seat', color: s.color });
+          }
+          break;
+        default:
+          return;
+      }
+    } catch (e) {
+      return send(ws, { t: 'error', message: e.message });
+    }
+    broadcast(room);
+  });
+
+  ws.on('close', () => {
+    if (ws.room) {
+      ws.room.sockets.delete(ws);
+      broadcast(ws.room);
+    }
+  });
+});
+
+function join(ws, msg) {
+  const room = rooms.get(String(msg.room));
+  if (!room) return send(ws, { t: 'error', message: 'No game with that link. Start a new one.', fatal: true });
+  if (ws.room) ws.room.sockets.delete(ws);
+  ws.room = room;
+  room.touched = Date.now();
+  const name = cleanName(msg.name);
+  let color = null;
+  for (const c of ['w', 'b']) if (room.seats[c] && msg.token && room.seats[c].token === msg.token) color = c;
+  let token = msg.token;
+  if (!color) {
+    const free = ['w', 'b'].filter((c) => !room.seats[c]);
+    if (free.length) {
+      color = free[Math.floor(Math.random() * free.length)];
+      token = newId(16);
+      room.seats[color] = { token, name };
+    }
+  }
+  if (color && name) room.seats[color].name = name;
+  ws.color = color || 'spectator';
+  room.sockets.add(ws);
+  send(ws, { t: 'joined', color: ws.color, token: color ? token : null });
+  broadcast(room);
+}
+
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) {
+      ws.terminate();
+      continue;
+    }
+    ws.alive = false;
+    ws.ping();
+  }
+  const now = Date.now();
+  for (const [id, room] of rooms) if (!room.sockets.size && now - room.touched > ROOM_TTL) rooms.delete(id);
+}, 30000);
+
+server.listen(PORT, () => console.log(`Order Cards listening on :${PORT}`));

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order Cards: chess with a bluff</title>
+<meta name="description" content="Online two-player chess where every move is played with a face-down card, and any card can be a lie. Doubt your friend's card or make your move.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/pieces.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="/"><span class="logo-card pc-wn"></span>Order Cards</a>
+  <button id="mute" class="iconbtn" type="button" aria-label="Sound on" title="Sound">Sound: on</button>
+</header>
+
+<main id="lobby" hidden>
+  <section class="hero">
+    <div class="pitch">
+      <h1>Chess where every move is a card, and any card can be a lie.</h1>
+      <p class="lead">Play a card face-down, then move. Your friend can flip it. Get caught bluffing and the move is undone. Doubt an honest card and you pay for it.</p>
+      <form id="newForm" class="newgame">
+        <label for="name">Your name</label>
+        <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="Player">
+        <button class="btn big" type="submit">Play a friend</button>
+      </form>
+      <p class="hint">You get a link to send. Colors are picked at random.</p>
+    </div>
+    <div class="showcase" aria-hidden="true" id="showcase"></div>
+  </section>
+  <section class="rules" id="rulesLobby"></section>
+</main>
+
+<main id="table" hidden>
+  <section class="play">
+    <div class="plate" id="oppPlate"></div>
+    <div class="boardwrap" id="boardwrap">
+      <div id="board" class="board"></div>
+      <div id="promo" class="promo" hidden></div>
+      <div id="invite" class="invite" hidden>
+        <h2>Send this link to your friend</h2>
+        <div class="linkrow"><input id="inviteLink" readonly aria-label="Game link"><button class="btn" id="copyLink" type="button">Copy</button></div>
+        <p>The game starts when they open it.</p>
+      </div>
+      <div id="result" class="result" hidden></div>
+      <div id="stamp" class="stamp" hidden></div>
+    </div>
+    <div class="plate" id="mePlate"></div>
+    <div class="handrow">
+      <div class="slot" id="slotWrap">
+        <div class="slotlabel" id="slotLabel">Table</div>
+        <div class="slotcard" id="slot"></div>
+      </div>
+      <div class="hand" id="hand"></div>
+      <div class="deck" id="deck" aria-hidden="true"><div class="cardback"></div><div class="cardback"></div><div class="cardback"></div></div>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="decide" id="decide" hidden>
+      <button class="btn red" id="doubtBtn" type="button">Doubt it</button>
+      <button class="btn" id="acceptBtn" type="button">Accept</button>
+    </div>
+    <div class="decide" id="drawAsk" hidden>
+      <button class="btn" id="drawYes" type="button">Accept draw</button>
+      <button class="btn grey" id="drawNo" type="button">Decline</button>
+    </div>
+    <div class="moves" id="moves"></div>
+    <div class="actions">
+      <button class="btn grey" id="drawBtn" type="button">Offer draw</button>
+      <button class="btn grey" id="resignBtn" type="button">Resign</button>
+      <button class="btn grey" id="shareBtn" type="button">Copy link</button>
+    </div>
+    <details class="rulebox"><summary>Rules</summary><div id="rulesSide"></div></details>
+  </aside>
+</main>
+
+<div id="fx" class="fx" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status"></div>
+<template id="rulesTpl">
+  <ol class="steps">
+    <li><b>Hands.</b> You hold 5 cards (White starts with 4). Cards are pawn, knight, bishop, rook, queen or king. You draw in proportion to the pieces you still have on the board.</li>
+    <li><b>Turn.</b> Pick a card, then make any legal chess move. The card goes on the table face-down. Then you draw back up to 5.</li>
+    <li><b>Bluff.</b> The card does not have to match the piece you moved. Your opponent sees the move, not the card.</li>
+    <li><b>Doubt.</b> Before replying, your opponent may flip the card. A lie gets the move undone, you lose the turn and 2 random cards. An honest card costs the doubter 1 random card.</li>
+    <li><b>Out of check.</b> If you bluff your way out of check and get caught, your king falls and you lose.</li>
+    <li><b>Everything else is chess.</b> Checkmate, stalemate, castling, en passant, promotion, threefold repetition and the 50-move rule all apply. A move counts once it is accepted, and replying with your own move accepts it.</li>
+  </ol>
+</template>
+<script src="/app.js"></script>
+</body>
+</html>

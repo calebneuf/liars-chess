@@ -1,0 +1,848 @@
+{
+  const $ = (id) => document.getElementById(id);
+  const NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
+  const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const START = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+  const FILES = 'abcdefgh';
+  const other = (c) => (c === 'w' ? 'b' : 'w');
+  const okType = (t) => (t in NAMES ? t : 'p');
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+  const canHover = matchMedia('(hover: hover)').matches;
+
+  // ---------- sound ----------
+  let muted = store.get('oc-muted') === '1';
+  let actx;
+  function tone(freq, dur = 0.08, type = 'triangle', vol = 0.12, slide = 1, delay = 0) {
+    if (muted) return;
+    try {
+      actx = actx || new AudioContext();
+      const t = actx.currentTime + delay;
+      const o = actx.createOscillator();
+      const g = actx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (slide !== 1) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g).connect(actx.destination);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    } catch {}
+  }
+  const sfx = {
+    hover: () => tone(1400, 0.03, 'sine', 0.04),
+    select: () => tone(520, 0.09, 'triangle', 0.12, 1.7),
+    deal: (i) => tone(700 + i * 90, 0.05, 'triangle', 0.08, 1.2, i * 0.09),
+    play: () => tone(420, 0.16, 'sawtooth', 0.05, 0.45),
+    move: () => tone(180, 0.06, 'square', 0.08, 0.7),
+    capture: () => { tone(140, 0.14, 'square', 0.1, 0.5); tone(90, 0.12, 'sine', 0.12, 0.8, 0.02); },
+    honest: () => { tone(660, 0.12, 'triangle', 0.12); tone(990, 0.2, 'triangle', 0.12, 1, 0.1); },
+    bluff: () => { tone(120, 0.35, 'sawtooth', 0.12, 0.6); tone(95, 0.35, 'square', 0.06, 0.6, 0.05); },
+    err: () => tone(160, 0.12, 'square', 0.07, 0.8),
+    win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'triangle', 0.12, 1, i * 0.11)),
+  };
+  const muteBtn = $('mute');
+  const paintMute = () => {
+    muteBtn.textContent = muted ? 'Sound: off' : 'Sound: on';
+    muteBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+  };
+  paintMute();
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    store.set('oc-muted', muted ? '1' : '0');
+    paintMute();
+    sfx.select();
+  });
+
+  // ---------- small helpers ----------
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  function restart(el, cls) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+  function faceHTML(type, color) {
+    const t = okType(type);
+    const c = color === 'b' ? 'b' : 'w';
+    return `<div class="face t-${t}"><div class="tag">${NAMES[t]}</div><div class="art pc-${c}${t}"></div><div class="crn">${t.toUpperCase()}</div><div class="crn r">${t.toUpperCase()}</div></div>`;
+  }
+  function makeCard(type, color) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'card';
+    el.setAttribute('aria-label', NAMES[okType(type)] + ' card');
+    el.innerHTML = `<div class="tilt"><div class="bob">${faceHTML(type, color)}</div></div>`;
+    if (canHover) {
+      const tilt = el.querySelector('.tilt');
+      el.addEventListener('pointerenter', () => sfx.hover());
+      el.addEventListener('pointermove', (e) => {
+        const r = el.getBoundingClientRect();
+        const dx = (e.clientX - r.left) / r.width - 0.5;
+        const dy = (e.clientY - r.top) / r.height - 0.5;
+        const lift = el.classList.contains('sel') ? -30 : -14;
+        tilt.style.transform = `perspective(500px) translateY(${lift}px) rotateY(${dx * 22}deg) rotateX(${-dy * 22}deg) scale(1.08)`;
+      });
+      el.addEventListener('pointerleave', () => (tilt.style.transform = ''));
+    }
+    return el;
+  }
+  function rulesInto(id) {
+    $(id).append($('rulesTpl').content.cloneNode(true));
+  }
+
+  // ---------- routing ----------
+  const route = location.pathname.match(/^\/g\/([A-Za-z0-9]+)/);
+  if (route) startTable(route[1]);
+  else startLobby();
+
+  // ================= lobby =================
+  function startLobby() {
+    $('lobby').hidden = false;
+    rulesInto('rulesLobby');
+    $('name').value = store.get('oc-name') || '';
+    const show = $('showcase');
+    const types = ['n', 'b', 'k', 'q', 'r'];
+    types.forEach((t, i) => {
+      const el = makeCard(t, i % 2 ? 'b' : 'w');
+      const k = i - 2;
+      el.style.setProperty('--x', k * 70 + 'px');
+      el.style.setProperty('--y', -60 + Math.abs(k) ** 2 * 10 + 'px');
+      el.style.setProperty('--r', k * 9 + 'deg');
+      el.style.setProperty('--d', i * 0.4 + 's');
+      el.style.bottom = '20%';
+      el.addEventListener('click', () => {
+        sfx.select();
+        el.classList.toggle('sel');
+      });
+      show.append(el);
+    });
+    const fit = () => {
+      const w = show.clientWidth;
+      [...show.children].forEach((el, i) => el.style.setProperty('--x', (i - 2) * Math.min(90, w / 6) + 'px'));
+    };
+    fit();
+    addEventListener('resize', fit);
+    $('newForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.submitter || $('newForm').querySelector('button');
+      btn.disabled = true;
+      store.set('oc-name', $('name').value.trim());
+      try {
+        const r = await fetch('/api/new', { method: 'POST' });
+        const { id } = await r.json();
+        location.href = '/g/' + encodeURIComponent(id);
+      } catch {
+        btn.disabled = false;
+        toast('Could not start a game. Try again.');
+      }
+    });
+  }
+
+  // ================= table =================
+  function startTable(room) {
+    $('table').hidden = false;
+    rulesInto('rulesSide');
+    const boardEl = $('board');
+    const handEl = $('hand');
+    const slotEl = $('slot');
+    const fx = $('fx');
+    const tokenKey = 'oc-token-' + room;
+
+    let ws;
+    let fatal = false;
+    let me = null;
+    let S = null;
+    let players = {};
+    let rematch = [];
+    let pos = {};
+    let lastSeq = 0;
+    let selCard = null;
+    let selSq = null;
+    let drag = null;
+    let skipAnim = null;
+    let pieceEl = {};
+    let orient = null;
+    let resultHidden = false;
+    const sqEl = {};
+    const handEls = new Map();
+    const piecesEl = document.createElement('div');
+    piecesEl.className = 'pieces';
+
+    $('inviteLink').value = location.href;
+
+    // On narrow screens the side panel sits below the hand, so keep the
+    // status line and the doubt/accept buttons next to the board.
+    const narrow = matchMedia('(max-width: 999px)');
+    const placeStatus = () => {
+      const side = document.querySelector('.side');
+      const play = document.querySelector('.play');
+      const keep = ['status', 'decide', 'drawAsk'].map($);
+      if (narrow.matches) keep.forEach((el) => play.insertBefore(el, play.querySelector('.handrow')));
+      else keep.reverse().forEach((el) => side.prepend(el));
+    };
+    placeStatus();
+    narrow.addEventListener('change', placeStatus);
+
+    // ----- connection -----
+    function connect() {
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ t: 'join', room, token: store.get(tokenKey), name: store.get('oc-name') }));
+      };
+      ws.onmessage = (e) => {
+        let m;
+        try { m = JSON.parse(e.data); } catch { return; }
+        if (m.t === 'joined' || m.t === 'seat') {
+          me = m.color;
+          if (m.token) store.set(tokenKey, m.token);
+          selCard = null;
+          selSq = null;
+        } else if (m.t === 'state') {
+          apply(m);
+        } else if (m.t === 'error') {
+          sfx.err();
+          toast(m.message);
+          if (m.fatal) {
+            fatal = true;
+            $('status').textContent = m.message;
+          }
+        }
+      };
+      ws.onclose = () => {
+        if (fatal) return;
+        $('status').innerHTML = 'Reconnecting…';
+        setTimeout(connect, 1500);
+      };
+    }
+    const send = (msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
+    connect();
+
+    // ----- board geometry -----
+    const flipped = () => me === 'b';
+    function sqXY(sq) {
+      const f = FILES.indexOf(sq[0]);
+      const n = Number(sq[1]);
+      return flipped() ? { c: 7 - f, r: n - 1 } : { c: f, r: 8 - n };
+    }
+    function sqAt(c, r) {
+      return flipped() ? FILES[7 - c] + (r + 1) : FILES[c] + (8 - r);
+    }
+    function sqFromPoint(x, y) {
+      const b = boardEl.getBoundingClientRect();
+      const c = Math.floor(((x - b.left) / b.width) * 8);
+      const r = Math.floor(((y - b.top) / b.height) * 8);
+      if (c < 0 || c > 7 || r < 0 || r > 7) return null;
+      return sqAt(c, r);
+    }
+    function buildBoard() {
+      orient = flipped();
+      boardEl.innerHTML = '';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sq = sqAt(c, r);
+          const d = document.createElement('div');
+          const light = (FILES.indexOf(sq[0]) + Number(sq[1])) % 2 === 0;
+          d.className = 'sq ' + (light ? 'l' : 'd');
+          if (c === 0) d.insertAdjacentHTML('beforeend', `<span class="co rk">${sq[1]}</span>`);
+          if (r === 7) d.insertAdjacentHTML('beforeend', `<span class="co fl">${sq[0]}</span>`);
+          sqEl[sq] = d;
+          boardEl.append(d);
+        }
+      }
+      boardEl.append(piecesEl);
+    }
+    function setXY(el, sq) {
+      const { c, r } = sqXY(sq);
+      el.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
+    }
+    function parseFen(fen) {
+      const out = {};
+      fen.split(' ')[0].split('/').forEach((row, i) => {
+        let f = 0;
+        for (const ch of row) {
+          if (/\d/.test(ch)) f += Number(ch);
+          else {
+            out[FILES[f] + (8 - i)] = { color: ch === ch.toUpperCase() ? 'w' : 'b', type: ch.toLowerCase() };
+            f++;
+          }
+        }
+      });
+      return out;
+    }
+
+    function placePieces(anims, fadeSq) {
+      piecesEl.innerHTML = '';
+      pieceEl = {};
+      for (const [sq, p] of Object.entries(pos)) {
+        const el = document.createElement('div');
+        el.className = `pc pc-${p.color}${p.type}`;
+        setXY(el, sq);
+        if (sq === fadeSq) el.classList.add('fadein');
+        piecesEl.append(el);
+        pieceEl[sq] = el;
+      }
+      for (const [from, to] of anims) {
+        const el = pieceEl[to];
+        if (!el) continue;
+        setXY(el, from);
+        void el.offsetWidth;
+        el.classList.add('anim');
+        setXY(el, to);
+      }
+    }
+    // A king moving two files is castling: slide the rook too.
+    function withCastle(from, to) {
+      const out = [[from, to]];
+      const p = pos[to] || pos[from];
+      if (p && p.type === 'k' && Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0])) === 2) {
+        const rank = from[1];
+        const kingside = to[0] === 'g' || from[0] === 'g';
+        const rf = kingside ? 'h' + rank : 'a' + rank;
+        const rt = kingside ? 'f' + rank : 'd' + rank;
+        out.push(pos[rt] ? [rf, rt] : [rt, rf]);
+      }
+      return out;
+    }
+
+    const myTurn = () => S && !S.result && (me === 'w' || me === 'b') && S.turn === me;
+    const targets = (from) => (S ? S.legal.filter((m) => m.from === from) : []);
+
+    function paintSquares() {
+      for (const [sq, el] of Object.entries(sqEl)) {
+        el.classList.remove('hl', 'sel', 'chk', 'tgt', 'cap', 'hov');
+        if (S.lastMove && (S.lastMove.from === sq || S.lastMove.to === sq)) el.classList.add('hl');
+      }
+      if (S.check && sqEl[S.check]) sqEl[S.check].classList.add('chk');
+      if (selSq) {
+        sqEl[selSq].classList.add('sel');
+        for (const m of targets(selSq)) {
+          const el = sqEl[m.to];
+          el.classList.add('tgt');
+          if (pos[m.to] || (m.piece === 'p' && m.from[0] !== m.to[0])) el.classList.add('cap');
+        }
+      }
+    }
+
+    function select(sq) {
+      selSq = sq;
+      paintSquares();
+      layoutHand();
+      renderStatus();
+    }
+
+    // ----- pointer: click or drag pieces -----
+    boardEl.addEventListener('pointerdown', (e) => {
+      if (!S || e.button > 0) return;
+      const sq = sqFromPoint(e.clientX, e.clientY);
+      if (!sq) return;
+      if (selSq && targets(selSq).some((m) => m.to === sq)) {
+        tryMove(selSq, sq, false);
+        return;
+      }
+      const p = pos[sq];
+      if (p && p.color === me && myTurn()) {
+        if (selSq !== sq) sfx.hover();
+        select(sq);
+        drag = { sq, el: pieceEl[sq], x: e.clientX, y: e.clientY, moved: false, over: null };
+        boardEl.setPointerCapture(e.pointerId);
+      } else if (selSq) {
+        select(null);
+      }
+    });
+    boardEl.addEventListener('pointermove', (e) => {
+      if (!drag || !drag.el) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      drag.moved = true;
+      const b = boardEl.getBoundingClientRect();
+      const s = b.width / 8;
+      drag.el.classList.add('drag');
+      drag.el.style.transform = `translate(${e.clientX - b.left - s / 2}px, ${e.clientY - b.top - s / 2}px)`;
+      const over = sqFromPoint(e.clientX, e.clientY);
+      if (over !== drag.over) {
+        if (drag.over) sqEl[drag.over].classList.remove('hov');
+        if (over) sqEl[over].classList.add('hov');
+        drag.over = over;
+      }
+    });
+    const endDrag = (e) => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (d.over) sqEl[d.over].classList.remove('hov');
+      if (!d.moved || !d.el) return;
+      d.el.classList.remove('drag');
+      const to = sqFromPoint(e.clientX, e.clientY);
+      if (to && to !== d.sq && targets(d.sq).some((m) => m.to === to)) {
+        if (tryMove(d.sq, to, true)) {
+          setXY(d.el, to);
+          return;
+        }
+      }
+      d.el.classList.add('anim');
+      setXY(d.el, d.sq);
+    };
+    boardEl.addEventListener('pointerup', endDrag);
+    boardEl.addEventListener('pointercancel', endDrag);
+
+    function tryMove(from, to, dragged) {
+      const opts = targets(from).filter((m) => m.to === to);
+      if (!opts.length) return false;
+      if (selCard == null) {
+        sfx.err();
+        restart(handEl, 'wiggle');
+        toast('Pick a card first.');
+        return false;
+      }
+      if (opts.some((m) => m.promotion)) {
+        askPromotion(from, to, dragged);
+        return dragged;
+      }
+      sendPlay(from, to, null, dragged);
+      return true;
+    }
+    function sendPlay(from, to, promotion, dragged) {
+      if (dragged) skipAnim = from + to;
+      send({ t: 'play', cardId: selCard, from, to, promotion });
+      selSq = null;
+    }
+    function askPromotion(from, to, dragged) {
+      const box = $('promo');
+      box.innerHTML = '<div>' + ['q', 'r', 'b', 'n'].map((t) => `<button type="button" data-t="${t}" class="pc-${me}${t}" aria-label="Promote to ${NAMES[t]}"></button>`).join('') + '</div>';
+      box.hidden = false;
+      box.onclick = (e) => {
+        const t = e.target.closest('button')?.dataset.t;
+        box.hidden = true;
+        if (t) sendPlay(from, to, t, dragged);
+        else placePieces([]);
+      };
+    }
+
+    // ----- hand -----
+    const isBluff = (cardType) => selSq && pos[selSq] && pos[selSq].type !== cardType;
+    function layoutHand() {
+      if (!S) return;
+      const els = S.hand.map((c) => handEls.get(c.id)).filter(Boolean);
+      const n = els.length;
+      const W = handEl.clientWidth;
+      const cw = els[0] ? els[0].offsetWidth : 80;
+      const gap = n > 1 ? Math.min(cw * 0.95, (W - cw) / (n - 1)) : 0;
+      els.forEach((el, i) => {
+        const k = i - (n - 1) / 2;
+        const id = Number(el.dataset.id);
+        const sel = id === selCard;
+        el.style.setProperty('--x', k * gap + 'px');
+        el.style.setProperty('--y', (sel ? 0 : Math.abs(k) ** 2 * 3) + 'px');
+        el.style.setProperty('--r', (sel ? 0 : k * 5) + 'deg');
+        el.style.setProperty('--d', i * 0.37 + 's');
+        el.style.zIndex = String(i + 1);
+        el.classList.toggle('sel', sel);
+        el.classList.toggle('bluff', sel && isBluff(el.dataset.type));
+        el.setAttribute('aria-pressed', sel ? 'true' : 'false');
+      });
+    }
+    addEventListener('resize', () => {
+      layoutHand();
+    });
+
+    function renderHand(ev, firstLoad) {
+      const ids = new Set(S.hand.map((c) => c.id));
+      for (const [id, el] of handEls) {
+        if (ids.has(id)) continue;
+        handEls.delete(id);
+        if (ev && ev.type === 'play' && ev.by === me && ev.cardId === id) {
+          const from = el.querySelector('.face').getBoundingClientRect();
+          el.remove();
+          flyCard(from, slotEl.getBoundingClientRect(), faceHTML(el.dataset.type, me), () => renderSlot());
+        } else if (ev && ev.lost && ev.lost.includes(id)) {
+          burn(el);
+        } else {
+          el.remove();
+        }
+      }
+      const deck = $('deck').getBoundingClientRect();
+      const hb = handEl.getBoundingClientRect();
+      let dealt = 0;
+      S.hand.forEach((c) => {
+        if (handEls.has(c.id)) return;
+        const el = makeCard(c.type, me);
+        el.dataset.id = c.id;
+        el.dataset.type = okType(c.type);
+        el.addEventListener('click', () => {
+          selCard = selCard === c.id ? null : c.id;
+          sfx.select();
+          layoutHand();
+          renderStatus();
+        });
+        handEls.set(c.id, el);
+        handEl.append(el);
+        if (!firstLoad) {
+          el.classList.add('noanim');
+          el.style.setProperty('--x', deck.left + deck.width / 2 - (hb.left + hb.width / 2) + 'px');
+          el.style.setProperty('--y', '-20px');
+          el.style.setProperty('--r', '35deg');
+          el.style.transitionDelay = 0.12 + dealt * 0.09 + 's';
+          sfx.deal(dealt);
+          dealt++;
+        }
+      });
+      // Keep DOM order equal to hand order so tab order matches.
+      S.hand.forEach((c) => handEl.append(handEls.get(c.id)));
+      requestAnimationFrame(() => {
+        for (const el of handEls.values()) el.classList.remove('noanim');
+        layoutHand();
+        setTimeout(() => { for (const el of handEls.values()) el.style.transitionDelay = ''; }, 1200);
+      });
+    }
+
+    function flyCard(from, to, html, done) {
+      const el = document.createElement('div');
+      el.className = 'card';
+      el.style.width = from.width + 'px';
+      el.style.height = from.height + 'px';
+      el.style.transformOrigin = '0 0';
+      el.innerHTML = html;
+      fx.append(el);
+      const s = to.width / from.width;
+      const mx = (from.left + to.left) / 2;
+      const my = Math.min(from.top, to.top) - 70;
+      const a = el.animate(
+        [
+          { transform: `translate(${from.left}px, ${from.top}px) rotate(0deg) scale(1)` },
+          { transform: `translate(${mx}px, ${my}px) rotate(-200deg) scale(${1.15})`, offset: 0.5 },
+          { transform: `translate(${to.left}px, ${to.top}px) rotate(-360deg) scale(${s})` },
+        ],
+        { duration: 560, easing: 'cubic-bezier(.45,0,.25,1)' }
+      );
+      sfx.play();
+      a.onfinish = () => {
+        el.remove();
+        if (done) done();
+      };
+    }
+    function burn(el) {
+      el.classList.add('noanim');
+      el.style.pointerEvents = 'none';
+      const a = el.animate(
+        [
+          { transform: getComputedStyle(el).transform, opacity: 1, filter: 'brightness(1)' },
+          { transform: `translate(${el.style.getPropertyValue('--x')}, -60px) rotate(25deg) scale(1.15)`, opacity: 1, filter: 'brightness(2) sepia(1) hue-rotate(-40deg)', offset: 0.35 },
+          { transform: `translate(${el.style.getPropertyValue('--x')}, -160px) rotate(60deg) scale(.4)`, opacity: 0, filter: 'brightness(.3)' },
+        ],
+        { duration: 750, easing: 'ease-out', delay: 500 }
+      );
+      a.onfinish = () => el.remove();
+    }
+
+    // ----- the table slot (card in play) -----
+    let reveal = null; // { type, color, honest } shown after a doubt until the next card is played
+    function renderSlot(ev) {
+      const label = $('slotLabel');
+      if (ev && ev.type === 'doubt') {
+        reveal = { type: ev.card.type, color: other(ev.by), honest: ev.honest };
+        slotEl.innerHTML = `<div class="flip"><div class="cardback"></div>${faceHTML(reveal.type, reveal.color)}</div><div class="verdict ${reveal.honest ? 'good' : 'bad'}">${reveal.honest ? 'Honest' : 'Bluff!'}</div>`;
+        label.textContent = 'Flipped';
+        requestAnimationFrame(() => requestAnimationFrame(() => slotEl.querySelector('.flip')?.classList.add('open')));
+        return;
+      }
+      const p = S.pending;
+      if (p) {
+        reveal = null;
+        if (p.by === me) {
+          slotEl.innerHTML = `<div class="mine">${faceHTML(p.card, me)}</div>`;
+          label.textContent = 'Your card';
+        } else {
+          slotEl.innerHTML = '<div class="cardback"></div>';
+          label.textContent = (me === 'w' || me === 'b') ? 'Their card' : 'Face-down';
+        }
+        return;
+      }
+      if (ev && ev.type === 'accept') reveal = null;
+      if (reveal) return;
+      slotEl.innerHTML = '';
+      label.textContent = 'Table';
+    }
+
+    // ----- plates, moves, status -----
+    function plate(el, color) {
+      const p = players[color];
+      const mine = color === me;
+      const name = p ? (p.name || (mine ? 'You' : color === 'w' ? 'White' : 'Black')) : 'Waiting for player…';
+      el.innerHTML = `<div class="avatar ${color} pc-${color}k"></div><div class="pinfo"><div class="pname"><span class="dot"></span><span class="nm"></span></div><div class="caps"></div></div><div class="minihand"></div>`;
+      el.querySelector('.nm').textContent = name + (mine && p && p.name ? ' (you)' : '');
+      el.querySelector('.dot').classList.toggle('on', !!(p && p.online));
+      el.classList.toggle('turn', !S.result && S.turn === color && !!players.w && !!players.b);
+      // pieces this colour has taken
+      const cnt = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+      let mat = { w: 0, b: 0 };
+      for (const q of Object.values(pos)) {
+        if (q.type !== 'k') cnt[q.color][q.type]++;
+        mat[q.color] += VAL[q.type];
+      }
+      const opp = other(color);
+      const caps = el.querySelector('.caps');
+      for (const t of ['p', 'n', 'b', 'r', 'q']) {
+        for (let i = 0; i < Math.max(0, START[t] - cnt[opp][t]); i++) {
+          const ic = document.createElement('i');
+          ic.className = `pc-${opp}${t}`;
+          caps.append(ic);
+        }
+      }
+      const diff = mat[color] - mat[opp];
+      if (diff > 0) {
+        const em = document.createElement('em');
+        em.textContent = '+' + diff;
+        caps.append(em);
+      }
+      const mh = el.querySelector('.minihand');
+      if (!mine) for (let i = 0; i < (S.handCounts[color] || 0); i++) mh.insertAdjacentHTML('beforeend', '<div class="cardback"></div>');
+    }
+
+    function renderMoves() {
+      const box = $('moves');
+      box.innerHTML = '';
+      let row = null;
+      let n = 0;
+      for (const e of S.log) {
+        if (!row || e.color === 'w' || row.dataset.b) {
+          n++;
+          row = document.createElement('div');
+          row.className = 'mrow';
+          row.innerHTML = `<span class="n">${n}.</span><span class="cw"></span><span class="cb"></span>`;
+          box.append(row);
+        }
+        if (e.color === 'b') row.dataset.b = '1';
+        const cell = row.querySelector(e.color === 'w' ? '.cw' : '.cb');
+        const mv = document.createElement('span');
+        mv.className = 'mv ' + e.status;
+        const chip = document.createElement('span');
+        if (e.card) {
+          chip.className = 'chip t-' + okType(e.card);
+          chip.textContent = okType(e.card).toUpperCase();
+          chip.title = NAMES[okType(e.card)] + ' card';
+        } else {
+          chip.className = 'chip unk';
+          chip.textContent = '?';
+          chip.title = 'Card not shown';
+        }
+        const san = document.createElement('span');
+        san.className = 'san';
+        san.textContent = e.san;
+        mv.append(chip, san);
+        const mark = document.createElement('span');
+        mark.className = 'mark';
+        if (e.status === 'honest') { mark.classList.add('good'); mark.textContent = '✓'; mark.title = 'Doubted, was honest'; }
+        if (e.status === 'caught') { mark.classList.add('bad'); mark.textContent = '✗'; mark.title = 'Caught bluffing, move undone'; }
+        if (e.status === 'accepted' && e.card && e.card !== e.piece) { mark.textContent = 'lie'; mark.style.color = 'var(--gold)'; mark.title = 'A bluff nobody caught'; }
+        if (mark.textContent) mv.append(mark);
+        cell.append(mv);
+      }
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderStatus() {
+      const st = $('status');
+      const playing = me === 'w' || me === 'b';
+      const both = players.w && players.b;
+      let main = '';
+      let sub = '';
+      let warn = '';
+      if (S.result) {
+        main = S.result.winner ? (S.result.winner === 'w' ? 'White' : 'Black') + ' wins' : 'Draw';
+        sub = S.result.reason;
+      } else if (!playing) {
+        main = 'Watching. ' + (S.turn === 'w' ? 'White' : 'Black') + ' to move.';
+      } else if (!both) {
+        main = 'Waiting for your friend to join.';
+        sub = 'Send them the link.';
+      } else if (S.turn === me) {
+        if (S.pending && S.pending.by !== me) {
+          main = S.legal.length ? 'They played a card face-down.' : 'They played a card. You have no moves.';
+          sub = S.legal.length ? 'Doubt it, or reply with your own move (that accepts it).' : 'Doubt it, or accept and the game ends.';
+        } else {
+          main = 'Your move.';
+          sub = 'Pick a card, then move a piece.';
+        }
+        const card = S.hand.find((c) => c.id === selCard);
+        if (card && selSq && pos[selSq]) {
+          if (card.type !== pos[selSq].type) {
+            warn = S.check
+              ? `Bluff out of check: ${NAMES[okType(card.type)]} card on a ${NAMES[pos[selSq].type].toLowerCase()}. If caught, you lose the game.`
+              : `Bluff: ${NAMES[okType(card.type)]} card on a ${NAMES[pos[selSq].type].toLowerCase()}. If caught, the move is undone and you lose 2 cards.`;
+          } else sub = `Honest: ${NAMES[okType(card.type)]} card.`;
+        }
+      } else {
+        main = S.pending && S.pending.by === me ? 'Your card is on the table.' : "Opponent's move.";
+        sub = S.pending && S.pending.by === me ? 'Waiting to see if they doubt it.' : '';
+      }
+      st.textContent = main;
+      if (sub) {
+        const s = document.createElement('small');
+        s.textContent = sub;
+        st.append(s);
+      }
+      if (warn) {
+        const s = document.createElement('small');
+        s.className = 'warn';
+        s.textContent = warn;
+        st.append(s);
+      }
+      $('decide').hidden = !(playing && both && !S.result && S.pending && S.pending.by !== me);
+      $('drawAsk').hidden = !(playing && !S.result && S.drawOffer && S.drawOffer !== me);
+      $('drawBtn').disabled = !playing || !both || !!S.result || S.drawOffer === me;
+      $('resignBtn').disabled = !playing || !both || !!S.result;
+      $('invite').hidden = !(playing && !both);
+    }
+
+    function renderResult() {
+      const box = $('result');
+      if (!S.result || resultHidden) {
+        box.hidden = true;
+        return;
+      }
+      const w = S.result.winner;
+      const playing = me === 'w' || me === 'b';
+      const title = !w ? 'Draw' : playing ? (w === me ? 'You won!' : 'You lost') : (w === 'w' ? 'White' : 'Black') + ' wins';
+      const asked = rematch.includes(me);
+      const theyAsked = rematch.some((c) => c !== me);
+      box.innerHTML = `<h2></h2><p></p><div class="btns">${playing ? `<button class="btn" id="rematchBtn" type="button" ${asked ? 'disabled' : ''}>${asked ? 'Rematch asked' : theyAsked ? 'Accept rematch' : 'Rematch'}</button>` : ''}<button class="btn grey" id="viewBtn" type="button">View board</button><a class="btn grey" href="/" style="text-decoration:none;display:inline-grid;place-items:center">New game</a></div>`;
+      box.querySelector('h2').textContent = title;
+      box.querySelector('p').textContent = S.result.reason + (playing ? '. Colors swap on a rematch.' : '');
+      box.hidden = false;
+      $('rematchBtn')?.addEventListener('click', () => send({ t: 'rematch' }));
+      $('viewBtn').addEventListener('click', () => {
+        resultHidden = true;
+        box.hidden = true;
+      });
+    }
+
+    function stamp(text, good) {
+      const s = $('stamp');
+      s.hidden = false;
+      s.textContent = text;
+      s.className = 'stamp ' + (good ? 'good' : 'bad');
+      restart(s, 'stamp');
+      clearTimeout(stamp.t);
+      stamp.t = setTimeout(() => (s.hidden = true), 1700);
+    }
+
+    // ----- apply a new state from the server -----
+    function apply(m) {
+      const prevPos = pos;
+      const prevResult = S && S.result;
+      S = m.state;
+      players = m.players || {};
+      rematch = m.rematch || [];
+      if (orient !== flipped()) buildBoard();
+      pos = parseFen(S.fen);
+      const firstLoad = lastSeq === 0 && !handEls.size;
+      const ev = !firstLoad && S.event && S.event.seq > lastSeq ? S.event : null;
+      lastSeq = S.seq;
+      if (S.seq === 0 || (S.event == null && lastSeq === 0)) resultHidden = false;
+      if (!S.result) resultHidden = false;
+
+      if (selSq && (!myTurn() || !pos[selSq] || pos[selSq].color !== me)) selSq = null;
+      if (selCard != null && !S.hand.some((c) => c.id === selCard)) selCard = null;
+
+      let anims = [];
+      let fadeSq = null;
+      if (ev && ev.type === 'play' && ev.move) {
+        if (skipAnim !== ev.move.from + ev.move.to) anims = withCastle(ev.move.from, ev.move.to);
+        if (prevPos[ev.move.to]) sfx.capture();
+        else sfx.move();
+      }
+      if (ev && ev.type === 'doubt' && !ev.honest && ev.move && pos[ev.move.from]) {
+        anims = withCastle(ev.move.to, ev.move.from);
+        if (pos[ev.move.to]) fadeSq = ev.move.to;
+      }
+      skipAnim = null;
+      placePieces(anims, fadeSq);
+      paintSquares();
+      renderHand(ev, firstLoad);
+
+      const top = me === 'b' ? 'w' : 'b';
+      if (ev && ev.type === 'play' && ev.by === me) slotEl.innerHTML = '';
+      if (ev && ev.type === 'play' && ev.by !== me) {
+        const r = $(ev.by === top ? 'oppPlate' : 'mePlate').getBoundingClientRect();
+        const to = slotEl.getBoundingClientRect();
+        slotEl.innerHTML = '';
+        flyCard({ left: r.right - 30, top: r.top, width: to.width * 0.35, height: to.height * 0.35 }, to, '<div class="cardback"></div>', () => renderSlot());
+      } else if (!(ev && ev.type === 'play' && ev.by === me)) {
+        renderSlot(ev || undefined);
+      }
+
+      plate($('oppPlate'), top);
+      plate($('mePlate'), other(top));
+      renderMoves();
+      renderStatus();
+      renderResult();
+
+      if (ev && ev.type === 'doubt') {
+        setTimeout(() => {
+          if (ev.honest) {
+            sfx.honest();
+            stamp('HONEST', true);
+          } else {
+            sfx.bluff();
+            stamp('BLUFF!', false);
+            restart($('boardwrap'), 'shake');
+          }
+        }, 450);
+        if (ev.by === me) toast(ev.honest ? 'Their card was honest. You lose a card.' : 'Caught them! Move undone, they lose 2 cards.');
+        else toast(ev.honest ? 'They doubted you, and you were honest. They lose a card.' : 'Caught! Your move is undone and you lose 2 cards.');
+      }
+      if (ev && ev.type === 'drawOffer' && ev.by !== me) toast('Your opponent offers a draw.');
+      if (ev && ev.type === 'drawDeclined') toast('Draw declined.');
+      if (S.result && !prevResult && ev) {
+        if (S.result.winner === me) sfx.win();
+        else sfx.err();
+      }
+    }
+
+    // ----- buttons -----
+    $('doubtBtn').addEventListener('click', () => send({ t: 'doubt' }));
+    $('acceptBtn').addEventListener('click', () => send({ t: 'accept' }));
+    $('drawBtn').addEventListener('click', () => {
+      send({ t: 'draw' });
+      toast('Draw offered.');
+    });
+    $('drawYes').addEventListener('click', () => send({ t: 'drawAnswer', yes: true }));
+    $('drawNo').addEventListener('click', () => send({ t: 'drawAnswer', yes: false }));
+    let resignArmed = false;
+    $('resignBtn').addEventListener('click', () => {
+      if (!resignArmed) {
+        resignArmed = true;
+        $('resignBtn').textContent = 'Sure?';
+        setTimeout(() => {
+          resignArmed = false;
+          $('resignBtn').textContent = 'Resign';
+        }, 3000);
+        return;
+      }
+      send({ t: 'resign' });
+    });
+    async function copyLink() {
+      try {
+        await navigator.clipboard.writeText(location.href);
+        toast('Link copied.');
+      } catch {
+        $('inviteLink').select();
+        toast('Select the link and copy it.');
+      }
+    }
+    $('copyLink').addEventListener('click', copyLink);
+    $('shareBtn').addEventListener('click', copyLink);
+    addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && selSq) select(null);
+    });
+  }
+}
