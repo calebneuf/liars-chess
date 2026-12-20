@@ -359,9 +359,16 @@
     narrow.addEventListener('change', placeStatus);
 
     // ----- connection -----
+    let tries = 0;
     function connect() {
-      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+      const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+      ws = sock;
+      // While the server restarts for an update, a connect attempt can hang
+      // for ~15s before failing. Give up on it after 3s and try again.
+      const stuck = setTimeout(() => { if (sock.readyState === 0) sock.close(); }, Math.min(3000 + tries * 2000, 10000));
       ws.onopen = () => {
+        clearTimeout(stuck);
+        tries = 0;
         ws.send(JSON.stringify({ t: 'join', room, token: store.get(tokenKey), name: store.get('oc-name') }));
       };
       ws.onmessage = (e) => {
@@ -384,9 +391,10 @@
         }
       };
       ws.onclose = () => {
-        if (fatal) return;
-        $('status').innerHTML = 'Reconnecting…';
-        setTimeout(connect, 1500);
+        clearTimeout(stuck);
+        if (fatal || ws !== sock) return;
+        $('status').innerHTML = tries ? 'Server updating, reconnecting…' : 'Reconnecting…';
+        setTimeout(connect, tries++ ? 1000 : 300);
       };
     }
     const send = (msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
