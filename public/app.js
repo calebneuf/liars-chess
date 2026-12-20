@@ -12,6 +12,15 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
   const canHover = matchMedia('(hover: hover)').matches;
+  // Our own doubt token: a pawn with a question mark cut out of its body.
+  const doubtIco = () => '<svg class="ic doubtic" viewBox="0 0 24 24" aria-hidden="true">'
+    + '<circle cx="12" cy="4.6" r="3.4" fill="currentColor"/>'
+    + '<rect x="8" y="8.2" width="8" height="2.2" rx="1.1" fill="currentColor"/>'
+    + '<path d="M9.2 10.4h5.6c0 3.6 1.6 6.4 3.6 8.6H5.6c2-2.2 3.6-5 3.6-8.6z" fill="currentColor"/>'
+    + '<rect x="4" y="19" width="16" height="3.6" rx="1.4" fill="currentColor"/>'
+    + '<path d="M10.3 13.1a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3" fill="none" stroke="var(--qcut, #262421)" stroke-width="1.5" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="17.6" r=".85" fill="var(--qcut, #262421)"/>'
+    + '</svg>';
   const ico = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(window.ICONS || {})[name] || ''}</svg>`;
 
   // ---------- sound ----------
@@ -884,7 +893,7 @@
         const who = mine ? 'You have' : (color === 'w' ? 'White has' : 'Black has');
         const tk = el.querySelector('.tokens');
         let h = `<span class="tk doubts" title="${who} ${left} of ${R.doubtsMax} doubts${left < R.doubtsMax ? `. Next one back in ${next} move${next > 1 ? 's' : ''}` : ''}">`;
-        for (let i = 0; i < R.doubtsMax; i++) h += `<span class="sh${i < left ? ' on' : ''}">${ico('shield')}</span>`;
+        for (let i = 0; i < R.doubtsMax; i++) h += `<span class="sh${i < left ? ' on' : ''}">${doubtIco()}</span>`;
         if (left < R.doubtsMax) h += `<small>+1 in ${next}</small>`;
         h += '</span>';
         h += `<span class="tk allin${wait ? '' : ' on'}" title="${wait ? `All in recharging: ${wait} more move${wait > 1 ? 's' : ''}` : 'All in ready'}">${ico('flame')}${wait ? `<small>${wait}</small>` : ''}</span>`;
