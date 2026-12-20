@@ -28,7 +28,7 @@ const newId = (n) => crypto.randomBytes(n).toString('base64url');
 function snapshot() {
   const out = [];
   for (const [id, r] of rooms) {
-    out.push({ id, time: r.time, hard: r.hard, openSpec: r.openSpec, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
+    out.push({ id, time: r.time, hard: r.hard, openSpec: r.openSpec, listed: r.listed, created: r.created, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
   }
   return JSON.stringify({ v: 1, savedAt: Date.now(), rooms: out });
 }
@@ -64,6 +64,8 @@ function load() {
       room.game = Game.fromJSON(r.game);
       room.seats = r.seats;
       room.touched = r.touched;
+      room.listed = r.listed !== false;
+      room.created = r.created || r.touched;
       room.rematch = new Set(r.rematch);
       rooms.set(r.id, room);
     } catch (err) {
@@ -88,7 +90,9 @@ app.post('/api/new', (req, res) => {
   const time = t ? normTime({ base: Number(t.base) * 60000, inc: Number(t.inc) * 1000 }) : null;
   const hard = !!(req.body && req.body.hard === true);
   const openSpec = !!(req.body && req.body.spectators === 'open');
-  rooms.set(id, makeRoom(time, hard, openSpec));
+  const room = makeRoom(time, hard, openSpec);
+  room.listed = !(req.body && req.body.listed === false);
+  rooms.set(id, room);
   save();
   res.json({ id });
 });
@@ -103,9 +107,51 @@ function makeRoom(time, hard = false, openSpec = false) {
     seats: { w: null, b: null }, // { token, name }
     sockets: new Set(),
     touched: Date.now(),
+    created: Date.now(),
+    listed: true,
     rematch: new Set(),
   };
 }
+
+// The lobby: listed games still waiting for a player, being played, or
+// finished in the last 15 minutes. Never tokens, hands or cards.
+app.get('/api/games', (req, res) => {
+  const now = Date.now();
+  const games = [];
+  for (const [id, r] of rooms) {
+    if (!r.listed) continue;
+    const g = r.game;
+    const over = !!g.result;
+    if (over && now - r.touched > 15 * 60000) continue;
+    const seated = (r.seats.w ? 1 : 0) + (r.seats.b ? 1 : 0);
+    if (seated === 0) continue;
+    let watching = 0;
+    const online = { w: false, b: false };
+    for (const ws of r.sockets) {
+      if (ws.color === 'w' || ws.color === 'b') online[ws.color] = true;
+      else watching++;
+    }
+    if (!over && seated === 2 && !online.w && !online.b && now - r.touched > 30 * 60000) continue;
+    games.push({
+      id,
+      status: over ? 'over' : seated < 2 ? 'open' : 'live',
+      w: r.seats.w ? { name: r.seats.w.name, online: online.w } : null,
+      b: r.seats.b ? { name: r.seats.b.name, online: online.b } : null,
+      moves: g.log.length,
+      time: r.time,
+      hard: r.hard,
+      openSpec: r.openSpec,
+      watching,
+      result: over ? { winner: g.result.winner || null, reason: g.result.reason } : null,
+      created: r.created,
+      touched: r.touched,
+    });
+  }
+  const rank = { open: 0, live: 1, over: 2 };
+  games.sort((a, b) => rank[a.status] - rank[b.status] || b.touched - a.touched);
+  res.set('Cache-Control', 'no-store');
+  res.json({ games: games.slice(0, 60) });
+});
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });

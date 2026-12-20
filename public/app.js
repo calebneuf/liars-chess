@@ -24,6 +24,8 @@
     + '<path d="M15.6 5.3a2.05 2.05 0 1 1 3 1.8c-.6.3-.95.75-.95 1.4" fill="none" stroke="var(--qmark, #1b1a17)" stroke-width="1.7" stroke-linecap="round"/>'
     + '<circle cx="17.65" cy="10.3" r=".95" fill="var(--qmark, #1b1a17)"/>'
     + '</svg>';
+  // What goes inside a card chip: the piece itself, or a star for the wild.
+  const chipFace = (t) => (t === 'w' ? '★' : `<i class="pc-w${t}"></i>`);
   const ico = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(window.ICONS || {})[name] || ''}</svg>`;
 
   // ---------- sound ----------
@@ -175,7 +177,7 @@
       const minis = ['n', 'b', 'r', 'q'].map((x) => `<i class="pc-${c}${x}"></i>`).join('');
       return `<div class="face t-w"><div class="tag">Wild</div><div class="art wildart">${minis}</div><div class="crn">★</div><div class="crn r">★</div></div>`;
     }
-    return `<div class="face t-${t}"><div class="tag">${NAMES[t]}</div><div class="art pc-${c}${t}"></div><div class="crn">${t.toUpperCase()}</div><div class="crn r">${t.toUpperCase()}</div></div>`;
+    return `<div class="face t-${t}"><div class="tag">${NAMES[t]}</div><div class="art pc-${c}${t}"></div><div class="crn">${t === 'w' ? '★' : `<i class="pc-${c}${t}"></i>`}</div><div class="crn r">${t === 'w' ? '★' : `<i class="pc-${c}${t}"></i>`}</div></div>`;
   }
   function makeCard(type, color) {
     const el = document.createElement('button');
@@ -217,7 +219,20 @@
     return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
   }
   function rulesInto(id) {
-    $(id).append($('rulesTpl').content.cloneNode(true));
+    const frag = $('rulesTpl').content.cloneNode(true);
+    // Fill the icon placeholders with the same icons the game uses.
+    for (const el of frag.querySelectorAll('[data-ico]')) {
+      const n = el.dataset.ico;
+      el.classList.add('ri');
+      el.innerHTML = n === 'doubt' ? doubtIco() : n === 'cardback' ? '<span class="minicb"></span>' : ico(n);
+    }
+    for (const el of frag.querySelectorAll('[data-chip]')) {
+      const t = el.dataset.chip;
+      el.className = 'chip ri t-' + t;
+      el.innerHTML = chipFace(t);
+      el.title = NAMES[t] + ' card';
+    }
+    $(id).append(frag);
   }
 
   // ---------- routing ----------
@@ -274,6 +289,20 @@
     fit();
     addEventListener('resize', fit);
     $('hard').checked = store.get('oc-hard') === '1';
+    $('listed').checked = store.get('oc-listed') !== '0';
+    // Save the guest name as it is typed, so joining from the list uses it.
+    $('name').addEventListener('input', () => store.set('oc-name', $('name').value.trim()));
+    $('gameList').addEventListener('click', (e) => {
+      const row = e.target.closest('.gamerow.open');
+      if (row && !$('name').value.trim()) {
+        e.preventDefault();
+        $('name').focus();
+        $('name').scrollIntoView({ block: 'center', behavior: 'smooth' });
+        toast('Pick a guest name first, then join.');
+      }
+    });
+    loadGames();
+    setInterval(() => { if (!document.hidden) loadGames(); }, 5000);
     if (store.get('oc-spec') === 'open') $('newForm').querySelector('input[name=spec][value=open]').checked = true;
     $('newForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -284,13 +313,14 @@
         const v = $('newForm').querySelector('input[name=tc]:checked').value;
         store.set('oc-time', v);
         store.set('oc-hard', $('hard').checked ? '1' : '');
+        store.set('oc-listed', $('listed').checked ? '1' : '0');
         const spec = $('newForm').querySelector('input[name=spec]:checked').value;
         store.set('oc-spec', spec);
         const [base, inc] = v.split('|').map(Number);
         const r = await fetch('/api/new', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec }),
+          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec, listed: $('listed').checked }),
         });
         const { id } = await r.json();
         location.href = '/g/' + encodeURIComponent(id);
@@ -299,6 +329,41 @@
         toast('Could not start a game. Try again.');
       }
     });
+  }
+
+  // The games list on the home page: open seats to join, games to watch.
+  async function loadGames() {
+    const box = $('gameList');
+    let games;
+    try {
+      games = (await (await fetch('/api/games', { cache: 'no-store' })).json()).games;
+    } catch {
+      if (!box.querySelector('.gamerow')) box.innerHTML = '<p class="empty">Could not load games.</p>';
+      return;
+    }
+    if (!games.length) {
+      box.innerHTML = '<p class="empty">No games right now. Create one above and it shows up here.</p>';
+      return;
+    }
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const who = (p, c) => p
+      ? `<span class="gp"><i class="dot ${p.online ? 'on' : ''}"></i><i class="sw ${c}"></i>${esc(p.name || 'Guest')}</span>`
+      : '<span class="gp seat">Open seat</span>';
+    box.innerHTML = games.map((g) => {
+      const tc = g.time ? tcLabel(g.time.base, g.time.inc) : 'No clock';
+      const tags = [tc, g.hard ? 'Hard' : '', g.openSpec ? 'All cards' : ''].filter(Boolean).map((t) => `<span class="gtag">${esc(t)}</span>`).join('');
+      const state = g.status === 'open' ? 'Waiting for a player'
+        : g.status === 'live' ? `Move ${Math.ceil(g.moves / 2) || 1}` + (g.watching ? ` · ${g.watching} watching` : '')
+        : (g.result.winner ? (g.result.winner === 'w' ? 'White' : 'Black') + ' won' : 'Draw') + (g.result.reason ? ', ' + esc(g.result.reason) : '');
+      const act = g.status === 'open' ? ['Join', ''] : g.status === 'live' ? ['Watch', 'grey'] : ['Review', 'grey'];
+      return `<a class="gamerow ${g.status}" href="/g/${encodeURIComponent(g.id)}">
+        <span class="gstate ${g.status}">${g.status === 'open' ? 'Open' : g.status === 'live' ? 'Live' : 'Ended'}</span>
+        <span class="gplayers">${who(g.w, 'w')}<span class="vs">vs</span>${who(g.b, 'b')}</span>
+        <span class="gmeta">${state}</span>
+        <span class="gtags">${tags}</span>
+        <span class="btn ${act[1]}">${act[0]}</span>
+      </a>`;
+    }).join('');
   }
 
   // ================= table =================
@@ -328,6 +393,9 @@
     let resultHidden = false;
     // After the game: which frame of S.history the board shows, or null.
     let rv = null;
+    // In a live game: which past position the arrow keys are showing (null = now).
+    let peek = null;
+    let lastMsg = null;
     const sqEl = {};
     const handEls = new Map();
     const piecesEl = document.createElement('div');
@@ -540,10 +608,10 @@
     function paintSquares() {
       for (const [sq, el] of Object.entries(sqEl)) {
         el.classList.remove('hl', 'sel', 'chk', 'tgt', 'cap', 'hov');
-        const lm = rv != null ? rvMove : S.lastMove;
+        const lm = rv != null || peek != null ? rvMove : S.lastMove;
         if (lm && (lm.from === sq || lm.to === sq)) el.classList.add('hl');
       }
-      if (S.check && sqEl[S.check] && rv == null) sqEl[S.check].classList.add('chk');
+      if (S.check && sqEl[S.check] && rv == null && peek == null) sqEl[S.check].classList.add('chk');
       for (const el of Object.values(sqEl)) el.classList.remove('take');
       if (S.picking && S.picking.by === me && !S.result) for (const sq of S.picking.squares) sqEl[sq]?.classList.add('take');
       if (selSq) {
@@ -646,6 +714,10 @@
 
     boardEl.addEventListener('pointerdown', (e) => {
       if (!S || e.button > 0) return;
+      if (peek != null) {
+        goLive();
+        return;
+      }
       const sq = sqFromPoint(e.clientX, e.clientY);
       if (!sq) return;
       if (S.picking && S.picking.by === me && !S.result) {
@@ -939,7 +1011,7 @@
         mh.classList.add('open');
         for (const c of S.hands[color] || []) {
           const t = okType(c.type);
-          mh.insertAdjacentHTML('beforeend', `<span class="chip t-${t}" title="${NAMES[t]}">${t === 'w' ? '★' : t.toUpperCase()}</span>`);
+          mh.insertAdjacentHTML('beforeend', `<span class="chip t-${t}" title="${NAMES[t]}">${chipFace(t)}</span>`);
         }
       } else if (!mine) for (let i = 0; i < (S.handCounts[color] || 0); i++) mh.insertAdjacentHTML('beforeend', '<div class="cardback"></div>');
     }
@@ -1043,20 +1115,22 @@
         const cell = row.querySelector(e.color === 'w' ? '.cw' : '.cb');
         const mv = document.createElement('span');
         mv.className = 'mv ' + e.status;
-        if (S.history) {
+        const H = S.history || S.trail;
+        if (H) {
+          const at = S.history ? rv : peek;
           const li = S.log.indexOf(e);
-          const fi = S.history.findIndex((f) => f.kind === 'move' && f.entry === li);
+          const fi = H.findIndex((f) => f.kind === 'move' && f.entry === li);
           if (fi >= 0) {
             mv.dataset.frame = fi;
             mv.classList.add('jump');
-            const cur = rv != null && S.history[rv] && S.history[rv].entry === li;
+            const cur = at != null && H[at] && H[at].entry === li;
             if (cur) mv.classList.add('cur');
           }
         }
         const chip = document.createElement('span');
         if (e.card) {
           chip.className = 'chip t-' + okType(e.card);
-          chip.textContent = okType(e.card).toUpperCase();
+          chip.innerHTML = chipFace(okType(e.card));
           chip.title = NAMES[okType(e.card)] + ' card';
         } else {
           chip.className = 'chip unk';
@@ -1096,7 +1170,7 @@
     }
     $('moves').addEventListener('click', (e) => {
       const f = e.target.closest('.mv.jump');
-      if (f) goFrame(Number(f.dataset.frame));
+      if (f) (S.history ? goFrame : goPeek)(Number(f.dataset.frame));
     });
 
     // ----- after-game review -----
@@ -1246,6 +1320,53 @@
         }
         el.append(lab, row);
       }
+    }
+
+    function showPeek(i, animate) {
+      const f = S.trail[i];
+      const prev = S.trail[i + 1];
+      boardEl.querySelectorAll('.boomlayer').forEach((l) => l.remove());
+      pos = parseFen(f.fen);
+      rvMove = f.kind === 'move' || f.kind === 'undo' ? { from: f.from, to: f.to } : f.kind === 'take' ? { from: f.square, to: f.square } : null;
+      let anims = [];
+      if (animate === 'fwd' && f.kind === 'move') anims = withCastle(f.from, f.to);
+      if (animate === 'back' && prev && prev.kind === 'move') anims = withCastle(prev.to, prev.from);
+      placePieces(anims, null);
+      paintSquares();
+      drawAnnot(f.kind === 'start' ? null : f);
+      let bar = $('peekbar');
+      if (!bar) {
+        bar = document.createElement('button');
+        bar.id = 'peekbar';
+        bar.type = 'button';
+        bar.addEventListener('click', goLive);
+        $('boardwrap').append(bar);
+      }
+      bar.hidden = false;
+      const last = S.trail.length - 1;
+      bar.innerHTML = `<b>${i === 0 ? 'Start position' : 'Move ' + i + ' of ' + last}</b> · ${ico('undo-2')} Back to now <kbd>→</kbd>`;
+    }
+
+    function goPeek(i) {
+      if (!S || !S.trail || S.result) return;
+      const last = S.trail.length - 1;
+      i = Math.max(0, Math.min(last, i));
+      const cur = peek == null ? last : peek;
+      if (i === cur) return;
+      if (i >= last) return goLive();
+      select(null);
+      peek = i;
+      showPeek(i, i === cur + 1 ? 'fwd' : i === cur - 1 ? 'back' : false);
+      if (i === cur + 1 && S.trail[i].kind === 'move') sfx.move();
+      renderMoves();
+    }
+
+    function goLive() {
+      if (peek == null) return;
+      peek = null;
+      const bar = $('peekbar');
+      if (bar) bar.hidden = true;
+      if (lastMsg) apply(lastMsg);
     }
 
     function goFrame(i) {
@@ -1434,6 +1555,7 @@
 
     // ----- apply a new state from the server -----
     function apply(m) {
+      lastMsg = m;
       const prevPos = pos;
       const prevResult = S && S.result;
       S = m.state;
@@ -1468,7 +1590,9 @@
       const bigHands = rv == null && S.openSpec && S.hands && me !== 'w' && me !== 'b';
       document.body.classList.toggle('reviewing', rv != null || bigHands);
       document.body.classList.toggle('watching', bigHands);
+      if (ev || S.result || !S.trail || (peek != null && peek >= S.trail.length - 1)) peek = null;
       if (rv != null) showFrame(rv, false);
+      else if (peek != null) showPeek(peek, false);
       else {
         const P = S.pending;
         renderRvHands(bigHands ? {
@@ -1616,6 +1740,13 @@
     $('shareBtn').addEventListener('click', copyLink);
     addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && selSq) select(null);
+      if (S && !S.result && S.trail && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key) && !e.target.closest('input')) {
+        e.preventDefault();
+        const last = S.trail.length - 1;
+        const cur = peek == null ? last : peek;
+        goPeek({ ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: 0, End: last }[e.key]);
+        return;
+      }
       if (S && S.result && S.history && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key) && !e.target.closest('input')) {
         e.preventDefault();
         const cur = rv == null ? S.history.length - 1 : rv;

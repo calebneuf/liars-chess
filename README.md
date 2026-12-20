@@ -22,6 +22,10 @@ Two-player online chess where every move is played with a face-down card, and an
 
 **Spectators.** Anyone else who opens the link watches. When you make a game, pick **Normal** (they see what a player sees, cards face-down) or **All cards** (they see both hands, the card on the table and every lie as it happens). All cards trusts the players: someone could open the link in a second browser to peek.
 
+**Lobby.** No accounts: pick a guest name. Games made with "Show in the lobby" (on by default) appear in the Games list on the home page, where anyone can join the open seat or watch a live game. Untick it to play only by link.
+
+**Look back.** During a game, press ← → (or click a move) to see earlier positions. Press → to the end or click the board to come back.
+
 **Review.** When a game ends, step through every position with the arrow buttons or keys. Arrows and badges mark lies that got away (🤥), caught lies (??), honest cards that survived a doubt (!) and wild cards (★). Rematch from there.
 
 Hands only shrink through penalties, and refill after you play, so a penalty bites on your next turn. A penalty never takes your last card.

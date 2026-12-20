@@ -730,6 +730,9 @@ class Game {
       ledger: { w: this.ledgerView('w', peek), b: this.ledgerView('b', peek) },
       // The full replay is only shown once the game is over, cards and all.
       history: this.result ? this.frames : null,
+      // While playing, just the positions, so players can step back through
+      // the moves. No hands or cards in it.
+      trail: this.result ? null : this.frames.map((f) => ({ kind: f.kind, fen: f.fen, from: f.from, to: f.to, square: f.square, entry: f.entry })),
       log: this.log.map((e) => ({
         color: e.color,
         san: e.san,

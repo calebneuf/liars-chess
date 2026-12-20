@@ -31,14 +31,19 @@
           <label><input type="radio" name="spec" value="normal" checked> <span><b>Normal</b> They watch the game like a player: cards stay face-down.</span></label>
           <label><input type="radio" name="spec" value="open"> <span><b>All cards</b> They see both hands, every card and every lie live.</span></label>
         </fieldset>
+        <label class="hardpick"><input type="checkbox" id="listed" checked> <span><b>Show in the lobby</b> Anyone can see the game below and join the open seat or watch. Untick to play only by link.</span></label>
         <label class="hardpick"><input type="checkbox" id="hard"> <span><b>Hard mode</b> Hide the claim ledger. Count your opponent's claims yourself.</span></label>
-        <label for="name">Your name</label>
+        <label for="name">Guest name</label>
         <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="Player">
-        <button class="btn big" type="submit">Play a friend</button>
+        <button class="btn big" type="submit">Create game</button>
       </form>
       <p class="hint">You get a link to send. Colors are picked at random. Clocks start after White's first move.</p>
     </div>
     <div class="showcase" aria-hidden="true" id="showcase"></div>
+  </section>
+  <section class="games" id="games" aria-labelledby="gamesTitle">
+    <div class="gameshead"><h2 id="gamesTitle">Games</h2><small id="gamesNote">No account needed. Your guest name is used when you join.</small></div>
+    <div class="gamelist" id="gameList"><p class="empty">Loading games…</p></div>
   </section>
   <section class="rules" id="rulesLobby"></section>
 </main>
@@ -104,17 +109,18 @@
 <div id="toast" class="toast" role="status"></div>
 <template id="rulesTpl">
   <ol class="steps">
-    <li><b>Your deck.</b> 19 cards: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen, 2 kings and 2 wilds that count as any piece. You hold 5 (White starts with 4). When you lose a piece, its card leaves your deck at the next reshuffle.</li>
-    <li><b>Turn.</b> Pick a card, then make any legal chess move. The card goes on the table face-down. Then you draw back up to 5.</li>
-    <li><b>Bluff.</b> The card does not have to match the piece you moved. Your opponent sees the move, not the card.</li>
-    <li><b>Doubt.</b> Before replying, your opponent may doubt your card. Each player holds 3 doubts. A doubt that catches a lie comes back; otherwise you win one back every 5 moves you make. The pawns with a question mark by each name show the doubts left; the flame is lit when All in is ready. You then flip it, or <b>double</b>. A lie gets the move undone, you lose the turn and 2 random cards. An honest card costs the doubter 1 random card.</li>
-    <li><b>Double.</b> If you double, the doubter calls or backs off. Call: the card flips and the loser pays double (4 cards for a liar, 2 for a wrong doubter). Back off: the doubter loses 1 card, the move stands and the card stays secret.</li>
-    <li><b>All in.</b> Instead of doubling you can go all in. The doubter calls or folds. Call: the card flips, a lie is undone, and the loser gives up one piece of the winner's choice, never the king, and worth no more than the piece that moved: a pawn move risks pawns, a knight or bishop move up to a minor piece, a rook move up to a rook, a queen or king move anything. Fold: the doubter loses 2 cards, the move stands and the card stays secret. After going all in, you wait 10 moves before you can again.</li>
-    <li><b>Count the claims.</b> Between reshuffles each card is played at most once, so nobody can honestly make 3 knight moves or 2 queen moves. The ledger counts every player's claims. Up to two extra could be the wilds; past that, someone lied. In <b>hard mode</b> the ledger is hidden and you count in your head.</li>
-    <li><b>Reshuffle.</b> When your draw pile runs out, your used cards are shuffled back in, still face-down, and the claim count starts over. Your deck follows your army: cards of pieces you have lost leave it, and a promoted piece gets its own card. Kings and wilds always stay. A bluff nobody caught stays your secret until the game is over.</li>
+    <li><b>Your deck.</b> 19 cards: 8 pawns <i data-chip="p"></i>, 2 knights <i data-chip="n"></i>, 2 bishops <i data-chip="b"></i>, 2 rooks <i data-chip="r"></i>, 1 queen <i data-chip="q"></i>, 2 kings <i data-chip="k"></i> and 2 wilds <i data-chip="w"></i> that count as any piece. You hold 5 (White starts with 4). When you lose a piece, its card leaves your deck at the next reshuffle.</li>
+    <li><b>Turn.</b> Pick a card, then make any legal chess move. The card goes on the table face-down <i data-ico="cardback"></i>. Then you draw back up to 5.</li>
+    <li><b>Bluff.</b> The card does not have to match the piece you moved. Your opponent sees the move, not the card. A lie nobody catches shows as <i data-ico="venetian-mask" class="lie"></i> once the cards are shown.</li>
+    <li><b>Doubt</b> <i data-ico="doubt"></i>. Before replying, your opponent may doubt your card <i data-ico="circle-help"></i>. Each player holds 3 doubts, shown as <i data-ico="doubt"></i><i data-ico="doubt"></i><i data-ico="doubt"></i> by their name. A doubt that catches a lie comes back; otherwise you win one back every 5 moves you make. You then flip it, <b>double</b> <i data-ico="chevrons-up" class="gold"></i> or go <b>all in</b> <i data-ico="flame" class="allin"></i>. A lie gets the move undone <i data-ico="x" class="bad"></i>, you lose the turn and 2 random cards. An honest card <i data-ico="shield-check" class="good"></i> costs the doubter 1 random card.</li>
+    <li><b>Double</b> <i data-ico="chevrons-up" class="gold"></i>. The doubter calls or backs off <i data-ico="undo-2"></i>. Call: the card flips and the loser pays double (4 cards for a liar, 2 for a wrong doubter). Back off: the doubter loses 1 card, the move stands and the card stays secret.</li>
+    <li><b>All in</b> <i data-ico="flame" class="allin"></i>. The doubter calls or folds <i data-ico="flag"></i>. Call: the card flips, a lie is undone, and the loser gives up one piece <i data-ico="skull" class="bad"></i> of the winner's choice, never the king, and worth no more than the piece that moved: a pawn move risks pawns, a knight or bishop move up to a minor piece, a rook move up to a rook, a queen or king move anything. Fold: the doubter loses 2 cards, the move stands and the card stays secret. The flame <i data-ico="flame" class="flame"></i> by your name is lit when All in is ready; after using it you wait 10 moves.</li>
+    <li><b>Count the claims.</b> Between reshuffles each card is played at most once, so nobody can honestly make 3 knight moves <i data-chip="n"></i><i data-chip="n"></i><i data-chip="n"></i> or 2 queen moves. The ledger counts every player's claims. Up to two extra could be the wilds <i data-chip="w"></i>; past that, someone lied. In <b>hard mode</b> the ledger is hidden and you count in your head.</li>
+    <li><b>Reshuffle.</b> When your draw pile <i data-ico="cardback"></i> runs out, your used cards are shuffled back in, still face-down, and the claim count starts over. Your deck follows your army: cards of pieces you have lost leave it, and a promoted piece gets its own card. Kings and wilds always stay. A bluff nobody caught stays your secret until the game is over.</li>
     <li><b>Out of check.</b> If you bluff your way out of check and get caught, your king falls and you lose.</li>
     <li><b>Clock.</b> With a time control, the player to move is on the clock, including while deciding to doubt. Once a card is doubted, the clocks stop until it is settled: flipping, doubling, going all in, calling, folding and picking a piece are free. Your clock beeps at 20 seconds and ticks under 10. The increment is added after each card you play. Run out and you lose, unless your opponent cannot mate: then it is a draw.</li>
     <li><b>Everything else is chess.</b> Checkmate, stalemate, castling, en passant, promotion, threefold repetition and the 50-move rule all apply. There is no accept button: if you don't doubt, just play your move.</li>
+    <li><b>Look back.</b> During a game, press <kbd>←</kbd> <kbd>→</kbd> or click a move to see earlier positions. Press <kbd>→</kbd> to the end or click the board to come back.</li>
     <li><b>Marks.</b> Right-click a square to highlight it, right-drag for an arrow (Shift green, Ctrl red, Alt blue). Left-click clears them. Only you see them.</li>
   </ol>
 </template>
