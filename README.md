@@ -4,7 +4,7 @@ Two-player online chess where every move is played with a face-down card, and an
 
 ## How to play
 
-1. **Your deck.** Each player has their own 19-card deck: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen, 2 kings and 2 **wilds** that count as any piece. You hold 5 cards (White starts with 4 to offset the first move). Losing a piece does not take its cards out of your deck: they become cards you can only bluff with.
+1. **Your deck.** Each player has their own 19-card deck: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen, 2 kings and 2 **wilds** that count as any piece. You hold 5 cards (White starts with 4 to offset the first move). When you lose a piece, its card leaves your deck at the next reshuffle (until then it can only be used to bluff).
 2. **Turn.** Pick a card, then make any legal chess move. The card goes on the table face-down, then you draw back up to 5.
 3. **Bluff.** The card does not have to match the piece you moved. Your opponent sees the move but not the card.
 4. **Doubt.** Before replying, your opponent may doubt the card. You then **flip** it or **double**.
