@@ -551,6 +551,29 @@
     let markFrom = null;
     const MARK_COLORS = { orange: '#ffaa00', green: '#15781b', red: '#e0453a', blue: '#3a78c9' };
     const markColor = (e) => (e.shiftKey ? 'green' : e.ctrlKey || e.metaKey ? 'red' : e.altKey ? 'blue' : 'orange');
+    // One arrow from square a to square b in the 8x8 board space. A knight's
+    // jump (two one way, one the other) bends at 90 degrees: the long leg
+    // first, like chess.com.
+    function arrowSVG(a, b, col, { width = 0.18, opacity = 0.8, dashed = false, tail = 0.2 } = {}) {
+      const p = sqXY(a), q = sqXY(b);
+      const x1 = p.c + 0.5, y1 = p.r + 0.5, x2 = q.c + 0.5, y2 = q.r + 0.5;
+      const dx = q.c - p.c, dy = q.r - p.r;
+      const knight = (Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1);
+      // The last leg decides the head's direction.
+      const [cx, cy] = knight ? (Math.abs(dy) === 2 ? [x1, y2] : [x2, y1]) : [x1, y1];
+      const lx = x2 - cx, ly = y2 - cy;
+      const len = Math.hypot(lx, ly);
+      const ux = lx / len, uy = ly / len;
+      const ex = x2 - ux * 0.38, ey = y2 - uy * 0.38, nx = -uy, ny = ux;
+      // Start a little off the centre of the first square, along the first leg.
+      const fx = (knight ? cx : x2) - x1, fy = (knight ? cy : y2) - y1;
+      const fl = Math.hypot(fx, fy);
+      const sx = x1 + (fx / fl) * tail, sy = y1 + (fy / fl) * tail;
+      const pts = knight ? `${sx},${sy} ${cx},${cy} ${ex},${ey}` : `${sx},${sy} ${ex},${ey}`;
+      return `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${width}" stroke-linejoin="miter" stroke-linecap="butt" opacity="${opacity}" ${dashed ? 'stroke-dasharray=".25 .2"' : ''}/>`
+        + `<polygon points="${x2 - ux * 0.05},${y2 - uy * 0.05} ${ex + nx * 0.25},${ey + ny * 0.25} ${ex - nx * 0.25},${ey - ny * 0.25}" fill="${col}" opacity="${opacity}"/>`;
+    }
+
     function drawMarks() {
       let svg = $('marks');
       if (!svg) {
@@ -568,14 +591,7 @@
       }
       for (const [key, col] of marks.arrows) {
         const [a, b] = key.split('-');
-        const p = sqXY(a), q = sqXY(b);
-        const x1 = p.c + 0.5, y1 = p.r + 0.5, x2 = q.c + 0.5, y2 = q.r + 0.5;
-        const len = Math.hypot(x2 - x1, y2 - y1);
-        const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-        const ex = x2 - ux * 0.38, ey = y2 - uy * 0.38, nx = -uy, ny = ux;
-        const fill = MARK_COLORS[col];
-        out += `<line x1="${x1 + ux * 0.2}" y1="${y1 + uy * 0.2}" x2="${ex}" y2="${ey}" stroke="${fill}" stroke-width=".18" opacity=".8"/>`
-          + `<polygon points="${x2 - ux * 0.05},${y2 - uy * 0.05} ${ex + nx * 0.25},${ey + ny * 0.25} ${ex - nx * 0.25},${ey - ny * 0.25}" fill="${fill}" opacity=".8"/>`;
+        out += arrowSVG(a, b, MARK_COLORS[col]);
       }
       svg.innerHTML = out;
     }
@@ -1106,15 +1122,7 @@
       const j = f.kind === 'move' ? judge(e) : null;
       const col = f.kind === 'undo' || (j && j.k === 'caught') ? '#e0453a' : j && j.k === 'lie' ? '#a55cf0' : '#ffaa00';
       const arrow = (a, b, dashed) => {
-        const p = sqXY(a);
-        const q = sqXY(b);
-        const x1 = p.c + 0.5, y1 = p.r + 0.5, x2 = q.c + 0.5, y2 = q.r + 0.5;
-        const len = Math.hypot(x2 - x1, y2 - y1);
-        const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-        const ex = x2 - ux * 0.38, ey = y2 - uy * 0.38;
-        const nx = -uy, ny = ux;
-        svg.innerHTML += `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width=".2" stroke-linecap="round" opacity=".85" ${dashed ? 'stroke-dasharray=".25 .2"' : ''}/>`
-          + `<polygon points="${x2 - ux * 0.08},${y2 - uy * 0.08} ${ex + nx * 0.27},${ey + ny * 0.27} ${ex - nx * 0.27},${ey - ny * 0.27}" fill="${col}" opacity=".85"/>`;
+        svg.innerHTML += arrowSVG(a, b, col, { width: 0.2, opacity: 0.85, dashed, tail: 0 });
       };
       const badge = (sq, sym, k, title) => {
         const { c, r } = sqXY(sq);
