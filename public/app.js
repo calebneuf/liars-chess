@@ -14,12 +14,12 @@
   const canHover = matchMedia('(hover: hover)').matches;
   // Our own doubt token: a pawn with a question mark cut out of its body.
   const doubtIco = () => '<svg class="ic doubtic" viewBox="0 0 24 24" aria-hidden="true">'
-    + '<circle cx="12" cy="4.6" r="3.4" fill="currentColor"/>'
-    + '<rect x="8" y="8.2" width="8" height="2.2" rx="1.1" fill="currentColor"/>'
-    + '<path d="M9.2 10.4h5.6c0 3.6 1.6 6.4 3.6 8.6H5.6c2-2.2 3.6-5 3.6-8.6z" fill="currentColor"/>'
-    + '<rect x="4" y="19" width="16" height="3.6" rx="1.4" fill="currentColor"/>'
-    + '<path d="M10.3 13.1a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3" fill="none" stroke="var(--qcut, #262421)" stroke-width="1.5" stroke-linecap="round"/>'
-    + '<circle cx="12" cy="17.6" r=".85" fill="var(--qcut, #262421)"/>'
+    + '<circle cx="12" cy="3.4" r="2.7" fill="currentColor"/>'
+    + '<rect x="7.6" y="6" width="8.8" height="2" rx="1" fill="currentColor"/>'
+    + '<path d="M8.2 7.8h7.6c0 4.2 2 7.4 4.4 10.4H3.8c2.4-3 4.4-6.2 4.4-10.4z" fill="currentColor"/>'
+    + '<rect x="2.6" y="18" width="18.8" height="5" rx="1.6" fill="currentColor"/>'
+    + '<path d="M9.1 11.6a2.95 2.95 0 1 1 4.3 2.6c-.95.45-1.4 1.1-1.4 2.1v.4" fill="none" stroke="var(--qcut, #302e2b)" stroke-width="2.2" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="20.3" r="1.35" fill="var(--qcut, #302e2b)"/>'
     + '</svg>';
   const ico = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(window.ICONS || {})[name] || ''}</svg>`;
 
