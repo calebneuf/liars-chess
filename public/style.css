@@ -496,3 +496,16 @@ body.reviewing .play .handrow { display: none; }
 .sq.mk-green { box-shadow: inset 0 0 0 999px #2f9e3aa8; }
 .sq.mk-red { box-shadow: inset 0 0 0 999px #e0453ab0; }
 .sq.mk-blue { box-shadow: inset 0 0 0 999px #3a78c9b0; }
+
+/* ---------- move list tags: Lucide icons ---------- */
+.ic { width: 1em; height: 1em; display: block; }
+.mv .tag { display: inline-grid; grid-auto-flow: column; align-items: center; gap: 2px; height: 18px; min-width: 18px; padding: 0 3px; border-radius: 5px; font-size: 12px; margin-left: 3px; vertical-align: middle; }
+.mv .tag.good { color: #8fd16a; }
+.mv .tag.bad { color: #ff6b5e; }
+.mv .tag.lie { color: #fff; background: #a55cf0; }
+.mv .tag.gold { color: #1b1a17; background: var(--gold); }
+.mv .tag.allin { color: #fff; background: var(--red); }
+.mv .tag.wait { color: var(--gold); }
+.mv .tag.took { color: #ff6b5e; background: #ffffff14; padding-right: 2px; }
+.mv .tag.took i { width: 16px; height: 16px; display: block; background-size: contain; background-repeat: no-repeat; }
+.decide .btn[disabled] { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }

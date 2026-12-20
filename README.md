@@ -15,7 +15,7 @@ Two-player online chess where every move is played with a face-down card, and an
    - **Back off:** the doubter loses 1 card, the move stands and the card stays secret.
    - **All in** (instead of doubling): the doubter calls or folds. Call: the card flips, a lie is undone, and the loser gives up one piece chosen by the winner (never the king). Fold: the doubter loses 2 cards, the move stands and the card stays secret.
 6. **Count the claims.** Between two reshuffles each card can be played only once, so nobody can honestly make 3 knight moves or 2 queen moves in that time. The on-screen ledger counts each player's claims against their deck. Up to two claims over could be the wilds. Past that, a lie is certain. Tick **Hard mode** when you make a game to hide the ledger: players keep count themselves, and it is shown again when the game ends.
-7. **Reshuffle.** When your draw pile runs out, your used cards are shuffled back in, still face-down, and the claim count starts over. A bluff nobody caught stays secret until the game is over.
+7. **Reshuffle.** When your draw pile runs out, your used cards are shuffled back in, still face-down, and the claim count starts over. A bluff nobody caught stays secret until the game is over. Your deck follows your army: cards of lost pieces leave it, a promoted piece gets its own card; kings and wilds stay.
 8. **Out of check.** Bluff your way out of check and get caught, and your king falls: you lose.
 9. **Clock (optional).** When you make a game, pick Bullet (1|0, 2|1), Blitz (3|0, 3|2, 5|0), Rapid (10|0, 15|10, 30|0) or no clock. Clocks start after White's first move. The player to move is on the clock, including while deciding whether to doubt. Once a card is doubted the clocks stop until it is settled: flipping, doubling, going all in, calling, folding and picking a piece are free. Your clock beeps at 20 seconds and ticks every second under 10. The increment is added after each card you play. Run out of time and you lose, unless your opponent has only a king, or a king plus one knight or bishop: then it is a draw. The server keeps the time.
 10. **Everything else is chess:** checkmate, stalemate, castling, en passant, promotion, threefold repetition, the 50-move rule and insufficient material. There is no accept button: if you don't doubt a move, just play yours.
@@ -56,3 +56,7 @@ Any Node host works. It listens on `PORT`. On Railway, connect the repo and gene
 Piece art: the cburnett set by Colin M.L. Burnett, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), via lichess's chessground. Code: MIT.
 
 Move and capture sounds: [Impact Sounds](https://kenney.nl/assets/impact-sounds) by Kenney, CC0 (public/sounds).
+
+**Balance rules.** Each player holds 3 doubts (a right doubt comes back, and you win one back every 5 moves). An all in can take a piece worth no more than the piece that moved, and recharges after 10 of your moves.
+
+Icons: [Lucide](https://lucide.dev), ISC (public/icons.js).

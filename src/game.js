@@ -4,8 +4,10 @@
 const { Chess } = require('chess.js');
 
 const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king', w: 'wild' };
-// Each player's deck matches a starting army, plus one wild card that
-// counts as any piece. Losing a piece does not take its cards out.
+// Each player's deck matches a starting army, plus wild cards that count
+// as any piece. At each reshuffle the deck follows the army: cards of
+// captured pieces leave it, and a promotion turns a pawn card into the new
+// piece's card. Kings and wilds always stay.
 const DECK = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 2, w: 2 };
 const PIECES = ['p', 'n', 'b', 'r', 'q', 'k'];
 const HAND = 5;
@@ -14,7 +16,14 @@ const LIAR_LOSES = 2; // caught bluffing
 const DOUBTER_LOSES = 1; // doubted an honest card
 const BACK_OFF_LOSES = 1; // backed off after a double
 const FOLD_LOSES = 2; // folded against an all in
-const ALLIN_NO_PIECE_LOSES = 4; // all in lost with only a king left: cards instead
+const ALLIN_NO_PIECE_LOSES = 4; // all in lost and nothing it can take: cards instead
+// Piece values. An all in can take a piece worth no more than the piece
+// that moved: a pawn claim risks pawns, a knight claim up to a minor piece,
+// a queen or king claim anything.
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
+const DOUBTS_MAX = 3; // doubts in reserve
+const DOUBT_RECHARGE = 5; // your own moves to win back one doubt
+const ALLIN_RECHARGE = 10; // your own moves before you can go all in again
 
 let nextCardId = 0;
 const other = (c) => (c === 'w' ? 'b' : 'w');
@@ -31,7 +40,7 @@ function shuffle(a) {
 function newDeck() {
   const cards = [];
   for (const [type, n] of Object.entries(DECK)) for (let i = 0; i < n; i++) cards.push({ id: ++nextCardId, type });
-  return { draw: shuffle(cards), discard: [], cycle: 1 };
+  return { draw: shuffle(cards), discard: [], cycle: 1, limits: { ...DECK } };
 }
 
 // A time control is { base: ms per player, inc: ms added after each move },
@@ -61,6 +70,12 @@ class Game {
     this.started = false;
     this.chess = new Chess();
     this.decks = { w: newDeck(), b: newDeck() };
+    // Doubts in reserve, and moves made toward winning one back.
+    this.doubts = { w: DOUBTS_MAX, b: DOUBTS_MAX };
+    this.doubtCharge = { w: 0, b: 0 };
+    // Cards each side has played, and when each last went all in.
+    this.moves = { w: 0, b: 0 };
+    this.allInAt = { w: -ALLIN_RECHARGE, b: -ALLIN_RECHARGE };
     this.hands = { w: [], b: [] };
     // The last move, waiting on the opponent. stage:
     //   open       the opponent may accept (or reply) or doubt
@@ -105,7 +120,42 @@ class Game {
   reshuffle(color) {
     const d = this.decks[color];
     const result = { color, cycle: d.cycle };
-    d.draw = shuffle(d.discard.map((x) => x.card));
+    const cards = d.discard.map((x) => x.card);
+    // Fit the deck to the army on the board. Only cards in the pile being
+    // shuffled can go; one still in hand waits for a later reshuffle.
+    const live = this.pieceCounts(color);
+    const owned = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0, w: 0 };
+    for (const c of [...cards, ...this.hands[color]]) owned[c.type]++;
+    // The card just played is on the table: it still belongs to the deck.
+    const table = this.pending && this.pending.by === color ? this.pending.card : null;
+    if (table) owned[table.type]++;
+    const removed = [];
+    const added = [];
+    for (const t of ['p', 'n', 'b', 'r', 'q']) {
+      let extra = owned[t] - live[t];
+      for (let i = cards.length - 1; i >= 0 && extra > 0; i--) {
+        if (cards[i].type !== t) continue;
+        removed.push(t);
+        cards.splice(i, 1);
+        owned[t]--;
+        extra--;
+      }
+    }
+    // Promoted pieces get a card, taken from a leftover pawn card first.
+    for (const t of ['n', 'b', 'r', 'q']) {
+      while (owned[t] < live[t]) {
+        cards.push({ id: ++nextCardId, type: t });
+        owned[t]++;
+        added.push(t);
+      }
+    }
+    // What can honestly be claimed this cycle: the cards in hand and in the
+    // new draw pile. The card on the table was played last cycle.
+    d.limits = { ...owned };
+    if (table) d.limits[table.type]--;
+    result.removed = removed;
+    result.added = added;
+    d.draw = shuffle(cards);
     d.discard = [];
     d.cycle++;
     return result;
@@ -282,8 +332,14 @@ class Game {
     };
     this.log.push(entry);
     this.frames.push({ kind: 'move', fen: this.chess.fen(), from: move.from, to: move.to, entry: this.log.length - 1, hands: heldBefore, played: idx });
-    const { drew, reshuffled } = this.fill(color);
+    this.moves[color]++;
+    if (this.doubts[color] < DOUBTS_MAX && ++this.doubtCharge[color] >= DOUBT_RECHARGE) {
+      this.doubts[color]++;
+      this.doubtCharge[color] = 0;
+    }
+    if (this.doubts[color] >= DOUBTS_MAX) this.doubtCharge[color] = 0;
     this.pending = { by: color, card, move, wasInCheck, entry, stage: 'open' };
+    const { drew, reshuffled } = this.fill(color);
     this.lastMove = { from: move.from, to: move.to };
     this.drawOffer = null;
     if (this.clock) {
@@ -315,6 +371,8 @@ class Game {
     if (!this.guard(color)) return;
     const p = this.pending;
     if (!p || p.by === color || p.stage !== 'open') throw new Error('Nothing to doubt.');
+    if (this.doubts[color] <= 0) throw new Error('No doubts left. You win one back every ' + DOUBT_RECHARGE + ' moves.');
+    this.doubts[color]--;
     p.stage = 'challenged';
     p.entry.status = 'challenged';
     this.bump({ type: 'challenge', by: color });
@@ -340,6 +398,8 @@ class Game {
     if (!this.guard(color)) return;
     const p = this.pending;
     if (!p || p.by !== color || p.stage !== 'challenged') throw new Error('Nothing to go all in on.');
+    if (this.allInWait(color) > 0) throw new Error('All in recharges ' + this.allInWait(color) + ' more moves.');
+    this.allInAt[color] = this.moves[color];
     p.stage = 'allin';
     p.entry.allin = true;
     this.bump({ type: 'allin', by: color });
@@ -364,16 +424,22 @@ class Game {
     this.bump({ type: 'fold', by: color, lost: lost.map((c) => c.id) });
   }
 
+  // Moves still to make before this player may go all in again.
+  allInWait(color) {
+    return Math.max(0, this.allInAt[color] + ALLIN_RECHARGE - this.moves[color]);
+  }
+
   // Pieces the winner of an all in may take: any of the loser's pieces but
-  // the king, as long as taking it does not leave the side that just moved
-  // (who is not to move) in check, which would be an illegal position.
-  takeable(loser) {
+  // the king worth no more than maxValue, as long as taking it does not
+  // leave the side that just moved (who is not to move) in check, which
+  // would be an illegal position.
+  takeable(loser, maxValue = 99) {
     const ch = this.chess;
     const idle = other(ch.turn());
     const out = [];
     for (const row of ch.board()) {
       for (const sq of row) {
-        if (!sq || sq.color !== loser || sq.type === 'k') continue;
+        if (!sq || sq.color !== loser || sq.type === 'k' || VALUE[sq.type] > maxValue) continue;
         const t = new Chess(ch.fen());
         t.remove(sq.square);
         let king = null;
@@ -405,9 +471,9 @@ class Game {
 
   // After an all in is called and the position settled: the winner takes a
   // piece, or, if the loser has none that can go, the loser pays in cards.
-  startPick(winner, loser, entry) {
+  startPick(winner, loser, entry, maxValue) {
     if (this.result) return null;
-    const squares = this.takeable(loser);
+    const squares = this.takeable(loser, maxValue);
     if (!squares.length) return this.loseCards(loser, ALLIN_NO_PIECE_LOSES).map((c) => c.id);
     this.picking = { by: winner, from: loser, squares, entry };
     return null;
@@ -443,7 +509,7 @@ class Game {
       p.entry.status = 'honest';
       if (allin) {
         this.checkEnd(this.countPosition());
-        const lost = this.startPick(p.by, doubter, p.entry);
+        const lost = this.startPick(p.by, doubter, p.entry, VALUE[p.move.piece]);
         this.bump({ ...base, lost: lost || [] });
         return;
       }
@@ -454,6 +520,8 @@ class Game {
     }
 
     p.entry.status = 'caught';
+    // A right doubt is free: the doubt comes back.
+    this.doubts[doubter] = Math.min(DOUBTS_MAX, this.doubts[doubter] + 1);
     if (p.wasInCheck) {
       // Bluffing your way out of check: caught means the king falls.
       this.result = { winner: doubter, reason: 'Bluffed out of check and got caught' };
@@ -475,7 +543,7 @@ class Game {
     if (allin) {
       undo.hands = this.handTypes();
       this.checkEnd(this.countPosition());
-      const lost = this.startPick(doubter, p.by, p.entry);
+      const lost = this.startPick(doubter, p.by, p.entry, VALUE[p.move.piece]);
       this.bump({ ...base, lost: lost || [] });
       return;
     }
@@ -511,7 +579,7 @@ class Game {
   // pending move and the pick are stored as indexes into the log.
   toJSON() {
     const idx = (e) => (e ? this.log.indexOf(e) : -1);
-    const deck = (d) => ({ draw: d.draw, discard: d.discard.map((x) => ({ card: x.card, entry: idx(x.entry) })), cycle: d.cycle });
+    const deck = (d) => ({ draw: d.draw, discard: d.discard.map((x) => ({ card: x.card, entry: idx(x.entry) })), cycle: d.cycle, limits: d.limits });
     const p = this.pending;
     this.spend();
     return {
@@ -525,6 +593,10 @@ class Game {
       fen: this.chess.fen(),
       decks: { w: deck(this.decks.w), b: deck(this.decks.b) },
       hands: this.hands,
+      doubts: this.doubts,
+      doubtCharge: this.doubtCharge,
+      moves: this.moves,
+      allInAt: this.allInAt,
       pending: p ? { by: p.by, card: p.card, move: { ...p.move }, wasInCheck: p.wasInCheck, entry: idx(p.entry), stage: p.stage } : null,
       picking: this.picking ? { ...this.picking, entry: idx(this.picking.entry) } : null,
       log: this.log,
@@ -546,9 +618,13 @@ class Game {
     g.log = o.log;
     g.frames = o.frames;
     g.rep = new Map(o.rep);
-    const deck = (d) => ({ draw: d.draw, discard: d.discard.map((x) => ({ card: x.card, entry: at(x.entry) })), cycle: d.cycle });
+    const deck = (d) => ({ draw: d.draw, discard: d.discard.map((x) => ({ card: x.card, entry: at(x.entry) })), cycle: d.cycle, limits: d.limits || { ...DECK } });
     g.decks = { w: deck(o.decks.w), b: deck(o.decks.b) };
     g.hands = o.hands;
+    if (o.doubts) g.doubts = o.doubts;
+    if (o.doubtCharge) g.doubtCharge = o.doubtCharge;
+    if (o.moves) g.moves = o.moves;
+    if (o.allInAt) g.allInAt = o.allInAt;
     g.pending = o.pending ? { ...o.pending, entry: at(o.pending.entry) } : null;
     g.picking = o.picking ? { ...o.picking, entry: at(o.picking.entry) } : null;
     g.clock = o.clock;
@@ -573,6 +649,7 @@ class Game {
   // what they really were; unflipped claims count as what was claimed.
   ledger(color) {
     const cycle = this.decks[color].cycle;
+    const max = this.decks[color].limits || DECK;
     const used = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0, w: 0 };
     for (const e of this.log) {
       if (e.color !== color || e.cycle !== cycle) continue;
@@ -581,14 +658,15 @@ class Game {
     }
     let over = 0;
     const rows = PIECES.map((t) => {
-      over += Math.max(0, used[t] - DECK[t]);
-      return { type: t, used: used[t], max: DECK[t] };
+      over += Math.max(0, used[t] - max[t]);
+      return { type: t, used: used[t], max: max[t] };
     });
-    const wildLeft = DECK.w - used.w;
+    const wildLeft = max.w - used.w;
     return {
       cycle,
       rows,
       wildSeen: used.w,
+      wildMax: max.w,
       // More claims than real cards: the wilds left can cover that many, past that it
       // is certain that at least one unflipped claim was a lie.
       overBy: over,
@@ -645,6 +723,10 @@ class Game {
       picking: this.picking ? { by: this.picking.by, from: this.picking.from, squares: this.picking.squares } : null,
       lastMove: this.lastMove,
       hard: this.hard,
+      doubts: this.doubts,
+      doubtCharge: this.doubtCharge,
+      allInWait: { w: this.allInWait('w'), b: this.allInWait('b') },
+      rules: { doubtsMax: DOUBTS_MAX, doubtRecharge: DOUBT_RECHARGE, allInRecharge: ALLIN_RECHARGE },
       ledger: { w: this.ledgerView('w', peek), b: this.ledgerView('b', peek) },
       // The full replay is only shown once the game is over, cards and all.
       history: this.result ? this.frames : null,
@@ -671,4 +753,4 @@ class Game {
   }
 }
 
-module.exports = { Game, NAMES, DECK, other, normTime };
+module.exports = { Game, NAMES, DECK, VALUE, other, normTime };

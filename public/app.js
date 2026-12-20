@@ -12,6 +12,7 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
   const canHover = matchMedia('(hover: hover)').matches;
+  const ico = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(window.ICONS || {})[name] || ''}</svg>`;
 
   // ---------- sound ----------
   let muted = store.get('oc-muted') === '1';
@@ -959,8 +960,8 @@
         }
         const w = document.createElement('span');
         w.className = 'lc t-w' + (L.wildSeen ? ' full' : '');
-        w.title = 'Wild cards: flipped ' + L.wildSeen + ' of ' + DECK.w;
-        w.textContent = `★ ${L.wildSeen}/${DECK.w}`;
+        w.title = 'Wild cards: flipped ' + L.wildSeen + ' of ' + (L.wildMax ?? DECK.w);
+        w.textContent = `★ ${L.wildSeen}/${(L.wildMax ?? DECK.w)}`;
         row.append(w);
         if (L.overBy) {
           const n = document.createElement('div');
@@ -1015,40 +1016,27 @@
         san.className = 'san';
         san.textContent = e.san;
         mv.append(chip, san);
-        const mark = document.createElement('span');
-        mark.className = 'mark';
-        if (e.status === 'honest') { mark.classList.add('good'); mark.textContent = '✓'; mark.title = 'Doubted, was honest'; }
-        if (e.status === 'caught') { mark.classList.add('bad'); mark.textContent = '✗'; mark.title = 'Caught bluffing, move undone'; }
-        if ((e.status === 'accepted' || e.status === 'backed' || e.status === 'folded') && e.card && e.card !== e.piece && e.card !== 'w') {
-          mark.textContent = e.audited ? 'lie, found at reshuffle' : 'lie';
-          mark.style.color = 'var(--gold)';
-          mark.title = e.audited ? 'An uncaught bluff, found when the deck was refreshed' : 'A bluff nobody caught';
-        }
-        if (e.status === 'challenged') { mark.textContent = '?!'; mark.style.color = 'var(--gold)'; mark.title = 'Being doubted'; }
-        if (e.allin) {
+        // Icon tags (Lucide), each with a tooltip saying what happened.
+        const tag = (icon, cls, title, extra = '') => {
           const x = document.createElement('span');
-          x.className = 'mark allin';
-          x.textContent = e.status === 'folded' ? 'ALL IN, folded' : 'ALL IN';
-          x.title = 'All in';
+          x.className = 'tag ' + cls;
+          x.title = title;
+          x.innerHTML = ico(icon) + extra;
           mv.append(x);
+        };
+        const lie = e.card && e.card !== e.piece && e.card !== 'w';
+        if (e.status === 'challenged') tag('circle-help', 'wait', 'Being doubted');
+        if (e.status === 'honest') tag('shield-check', 'good', 'Doubted, and it was honest');
+        if (e.status === 'caught') tag('x', 'bad', 'Caught bluffing: move undone');
+        if ((e.status === 'accepted' || e.status === 'backed' || e.status === 'folded') && lie) {
+          tag('venetian-mask', 'lie', e.audited ? 'A bluff, found when the deck was refreshed' : 'A bluff nobody caught');
         }
+        if (e.doubled) tag(e.status === 'backed' ? 'undo-2' : 'chevrons-up', 'gold', e.status === 'backed' ? 'Doubled, and the doubter backed off' : 'Doubled: stakes ×2');
+        if (e.allin) tag(e.status === 'folded' ? 'flag' : 'flame', 'allin', e.status === 'folded' ? 'All in: the doubter folded' : 'All in');
         if (e.took) {
-          const x = document.createElement('span');
-          x.className = 'mark';
-          x.style.color = 'var(--red)';
-          x.textContent = '−' + NAMES[okType(e.took.piece)];
-          x.title = (e.took.from === 'w' ? 'White' : 'Black') + ' lost a ' + NAMES[okType(e.took.piece)].toLowerCase() + ' on ' + e.took.square;
-          mv.append(x);
+          const t = okType(e.took.piece);
+          tag('skull', 'took', (e.took.from === 'w' ? 'White' : 'Black') + ' lost a ' + NAMES[t].toLowerCase() + ' on ' + e.took.square, `<i class="pc-${e.took.from}${t}"></i>`);
         }
-        if (e.doubled) {
-          const x = document.createElement('span');
-          x.className = 'mark';
-          x.style.color = 'var(--gold)';
-          x.textContent = e.status === 'backed' ? '×2, backed off' : '×2';
-          x.title = 'Doubled';
-          mv.append(x);
-        }
-        if (mark.textContent) mv.append(mark);
         cell.append(mv);
       }
       const cur = box.querySelector('.mv.cur');
@@ -1333,16 +1321,20 @@
       let btns = null;
       if (playing && both && !S.result && P) {
         // No Accept button: just play your move. It only appears when you have no move to play.
-        if (stage === 'open' && P.by !== me) btns = S.legal.length ? [['doubt', 'Doubt it', 'red']] : [['doubt', 'Doubt it', 'red'], ['accept', 'Accept', '']];
-        if (stage === 'challenged' && P.by === me) btns = [['allin', 'All in', 'red'], ['double', 'Double ×2', 'gold'], ['reveal', 'Flip it', 'grey']];
+        const left = S.doubts ? S.doubts[me] : 3;
+        const doubtBtn = left > 0 ? ['doubt', `Doubt it · ${left} left`, 'red'] : ['doubt', 'No doubts left', 'red', true];
+        if (stage === 'open' && P.by !== me) btns = S.legal.length ? [doubtBtn] : [doubtBtn, ['accept', 'Accept', '']];
+        const wait = S.allInWait ? S.allInWait[me] : 0;
+        const allinBtn = wait > 0 ? ['allin', `All in · ${wait} move${wait > 1 ? 's' : ''}`, 'red', true] : ['allin', 'All in', 'red'];
+        if (stage === 'challenged' && P.by === me) btns = [allinBtn, ['double', 'Double ×2', 'gold'], ['reveal', 'Flip it', 'grey']];
         if (stage === 'allin' && P.by !== me) btns = [['call', 'Call', 'red'], ['fold', 'Fold (−2)', 'grey']];
         if (stage === 'doubled' && P.by !== me) btns = [['call', 'Call', 'red'], ['backoff', 'Back off (−1)', 'grey']];
       }
       const decide = $('decide');
-      const key = btns ? btns.map((b) => b[0]).join() : '';
+      const key = btns ? btns.map((b) => b.join('|')).join() : '';
       if (decide.dataset.key !== key) {
         decide.dataset.key = key;
-        decide.innerHTML = btns ? btns.map(([t, label, cls]) => `<button class="btn ${cls}" data-t="${t}" type="button">${label}</button>`).join('') : '';
+        decide.innerHTML = btns ? btns.map(([t, label, cls, off]) => `<button class="btn ${cls}" data-t="${t}" type="button"${off ? ' disabled' : ''}>${label}</button>`).join('') : '';
       }
       decide.hidden = !btns;
       $('drawAsk').hidden = !(playing && !S.result && S.drawOffer && S.drawOffer !== me);
