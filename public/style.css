@@ -115,7 +115,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
      up a short strip of height to it. */
   :root {
     --cw: 104px;
-    --peek: calc(var(--ch) * .62 + 22px);
+    --peek: calc(var(--ch) * .8 + 22px);
     --bs: min(calc(100vw - 444px), calc(100svh - 172px - var(--peek)), 1000px);
   }
   #table { grid-template-columns: var(--bs) 400px; align-items: start; padding-bottom: 0; }
@@ -130,7 +130,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
   .play .handrow .card { pointer-events: auto; }
   .play .handrow .slot, .play .handrow .deck { align-self: start; padding-bottom: 0; }
   .play .handrow .card { top: 22px; bottom: auto; }
-  .play .handrow .card:hover, .play .handrow .card:focus-visible, .play .handrow .card.sel { --lift: calc(var(--ch) * .45 + 10px); }
+  .play .handrow .card:hover, .play .handrow .card:focus-visible, .play .handrow .card.sel { --lift: calc(var(--ch) * .3 + 10px); }
 }
 .play { width: var(--bs); display: grid; gap: 6px; margin: 0 auto; }
 

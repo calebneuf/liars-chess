@@ -16,6 +16,45 @@
   // ---------- sound ----------
   let muted = store.get('oc-muted') === '1';
   let actx;
+  // A soft wooden "tock": a short burst of filtered noise (the slide and
+  // contact) over a quiet low knock (the board), like a piece set down.
+  let noiseBuf;
+  function wood(vol = 0.5, pitch = 1, delay = 0) {
+    if (muted) return;
+    try {
+      actx = actx || new AudioContext();
+      const t = actx.currentTime + delay;
+      if (!noiseBuf) {
+        noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.2, actx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      const n = actx.createBufferSource();
+      n.buffer = noiseBuf;
+      const bp = actx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1100 * pitch;
+      bp.Q.value = 1.4;
+      const ng = actx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.exponentialRampToValueAtTime(vol * 0.5, t + 0.004);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      n.connect(bp).connect(ng).connect(actx.destination);
+      n.start(t);
+      n.stop(t + 0.08);
+      const o = actx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(260 * pitch, t);
+      o.frequency.exponentialRampToValueAtTime(140 * pitch, t + 0.05);
+      const og = actx.createGain();
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.003);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o.connect(og).connect(actx.destination);
+      o.start(t);
+      o.stop(t + 0.09);
+    } catch {}
+  }
   function tone(freq, dur = 0.08, type = 'triangle', vol = 0.12, slide = 1, delay = 0) {
     if (muted) return;
     try {
@@ -38,10 +77,10 @@
     select: () => tone(520, 0.09, 'triangle', 0.12, 1.7),
     deal: (i) => tone(700 + i * 90, 0.05, 'triangle', 0.08, 1.2, i * 0.09),
     play: () => tone(420, 0.16, 'sawtooth', 0.05, 0.45),
-    move: () => tone(180, 0.06, 'square', 0.08, 0.7),
+    move: () => wood(0.45, 1),
     lowTime: () => { tone(880, 0.12, 'square', 0.07); tone(660, 0.16, 'square', 0.07, 1, 0.14); },
     tick: (urgent) => tone(urgent ? 1200 : 950, 0.05, 'square', urgent ? 0.08 : 0.05),
-    capture: () => { tone(140, 0.14, 'square', 0.1, 0.5); tone(90, 0.12, 'sine', 0.12, 0.8, 0.02); },
+    capture: () => { wood(0.6, 0.85); wood(0.35, 1.25, 0.035); },
     honest: () => { tone(660, 0.12, 'triangle', 0.12); tone(990, 0.2, 'triangle', 0.12, 1, 0.1); },
     bluff: () => { tone(120, 0.35, 'sawtooth', 0.12, 0.6); tone(95, 0.35, 'square', 0.06, 0.6, 0.05); },
     err: () => tone(160, 0.12, 'square', 0.07, 0.8),
