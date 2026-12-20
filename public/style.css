@@ -518,8 +518,8 @@ body.reviewing .play .handrow { display: none; }
 .tokens { display: inline-flex; align-items: center; gap: 10px; margin-left: 8px; font-size: 21px; }
 .tk { display: inline-flex; align-items: center; gap: 1px; cursor: help; }
 .tk small { font-size: 11px; font-weight: 800; color: var(--muted); margin-left: 3px; }
-.tk .sh { color: #4a4844; display: inline-flex; }
-.tk .sh.on { color: #e8c547; }
+.tk .sh { color: #4a4844; --badge: #57554f; --qmark: #302e2b; display: inline-flex; }
+.tk .sh.on { color: #ece9e2; --badge: #e8c547; --qmark: #1b1a17; }
 .tk .sh + .sh { margin-left: -2px; }
 .doubtic { --qcut: var(--bg); }
 .tk.allin { color: #5d5b56; }

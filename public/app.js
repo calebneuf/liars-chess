@@ -13,13 +13,16 @@
   };
   const canHover = matchMedia('(hover: hover)').matches;
   // Our own doubt token: a pawn with a question mark cut out of its body.
+  // Our own doubt token: a pawn with a question-mark badge on its top
+  // right corner, ringed in the page colour so it reads apart from the pawn.
   const doubtIco = () => '<svg class="ic doubtic" viewBox="0 0 24 24" aria-hidden="true">'
-    + '<circle cx="12" cy="3.4" r="2.7" fill="currentColor"/>'
-    + '<rect x="7.6" y="6" width="8.8" height="2" rx="1" fill="currentColor"/>'
-    + '<path d="M8.2 7.8h7.6c0 4.2 2 7.4 4.4 10.4H3.8c2.4-3 4.4-6.2 4.4-10.4z" fill="currentColor"/>'
-    + '<rect x="2.6" y="18" width="18.8" height="5" rx="1.6" fill="currentColor"/>'
-    + '<path d="M9.1 11.6a2.95 2.95 0 1 1 4.3 2.6c-.95.45-1.4 1.1-1.4 2.1v.4" fill="none" stroke="var(--qcut, #302e2b)" stroke-width="2.2" stroke-linecap="round"/>'
-    + '<circle cx="12" cy="20.3" r="1.35" fill="var(--qcut, #302e2b)"/>'
+    + '<circle cx="9" cy="5.2" r="3" fill="currentColor"/>'
+    + '<rect x="5" y="8.5" width="8" height="1.9" rx=".95" fill="currentColor"/>'
+    + '<path d="M5.6 10.3h6.8c0 3.6 1.6 6.2 3.6 8.4H2c2-2.2 3.6-4.8 3.6-8.4z" fill="currentColor"/>'
+    + '<rect x="1" y="18.5" width="16" height="4.4" rx="1.4" fill="currentColor"/>'
+    + '<circle cx="17.6" cy="6.6" r="5.8" fill="var(--badge, #e8c547)" stroke="var(--qcut, #302e2b)" stroke-width="1.6"/>'
+    + '<path d="M15.6 5.3a2.05 2.05 0 1 1 3 1.8c-.6.3-.95.75-.95 1.4" fill="none" stroke="var(--qmark, #1b1a17)" stroke-width="1.7" stroke-linecap="round"/>'
+    + '<circle cx="17.65" cy="10.3" r=".95" fill="var(--qmark, #1b1a17)"/>'
     + '</svg>';
   const ico = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(window.ICONS || {})[name] || ''}</svg>`;
 
