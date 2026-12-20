@@ -50,15 +50,24 @@ app.disable('x-powered-by');
 // Pages, scripts and styles change with each deploy, so browsers and
 // Cloudflare must check back (cheap, thanks to ETags). Pieces, sounds and the
 // icon rarely change and may be kept for a day.
+// The page links its scripts and styles with ?v=<boot time>, so a browser
+// holding old copies fetches the new ones after every deploy.
+const BUILD = Date.now().toString(36);
+const PAGE = fs
+  .readFileSync(path.join(PUBLIC, 'index.html'), 'utf8')
+  .replace(/(href|src)="\/([\w-]+\.(?:css|js))"/g, `$1="/$2?v=${BUILD}"`);
+const sendPage = (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(PAGE);
+app.get(['/', '/index.html', '/g/:id'], sendPage);
 app.use(
   express.static(PUBLIC, {
+    index: false,
     setHeaders(res, file) {
+      // Versioned by ?v= from the page, so they can be kept; still revalidate.
       res.set('Cache-Control', /\.(html|js|css)$/.test(file) ? 'no-cache' : 'public, max-age=86400');
     },
   })
 );
 app.use(express.json({ limit: '1kb' }));
-app.get('/g/:id', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/health', (req, res) => res.send('ok'));
 
 // Ads (Google AdSense), off unless a publisher id is set. They only show on
