@@ -30,7 +30,7 @@ const newId = (n) => crypto.randomBytes(n).toString('base64url');
 function snapshot() {
   const out = [];
   for (const [id, r] of rooms) {
-    out.push({ id, time: r.time, hard: r.hard, openSpec: r.openSpec, mode: r.mode, listed: r.listed, created: r.created, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
+    out.push({ id, time: r.time, hard: r.hard, openSpec: r.openSpec, listed: r.listed, created: r.created, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
   }
   return JSON.stringify({ v: 1, savedAt: Date.now(), rooms: out });
 }
@@ -61,8 +61,10 @@ function load() {
     return;
   }
   for (const r of data.rooms || []) {
+    // Games from the old card-penalty mode are not carried over.
+    if (r.mode !== 'lives') continue;
     try {
-      const room = makeRoom(r.time, r.hard, r.openSpec, r.mode);
+      const room = makeRoom(r.time, r.hard, r.openSpec);
       room.game = Game.fromJSON(r.game);
       room.seats = r.seats;
       room.touched = r.touched;
@@ -93,22 +95,21 @@ app.post('/api/new', (req, res) => {
   const time = t ? normTime({ base: Number(t.base) * 60000, inc: Number(t.inc) * 1000 }) : null;
   const hard = !!(req.body && req.body.hard === true);
   const openSpec = !!(req.body && req.body.spectators === 'open');
-  const mode = req.body && req.body.mode === 'lives' ? 'lives' : 'classic';
-  const room = makeRoom(time, hard, openSpec, mode);
+  const room = makeRoom(time, hard, openSpec);
   room.listed = !(req.body && req.body.listed === false);
   rooms.set(id, room);
   save();
   res.json({ id });
 });
 
-function makeRoom(time, hard = false, openSpec = false, mode = 'classic') {
+function makeRoom(time, hard = false, openSpec = false) {
   return {
     time,
     hard,
     openSpec,
-    mode,
+    mode: 'lives',
     flagTimer: null,
-    game: new Game({ time, hard, openSpec, mode }),
+    game: new Game({ time, hard, openSpec }),
     seats: { w: null, b: null }, // { token, name }
     sockets: new Set(),
     touched: Date.now(),
@@ -148,7 +149,6 @@ app.get('/api/games', (req, res) => {
       time: r.time,
       hard: r.hard,
       openSpec: r.openSpec,
-      mode: r.mode || 'classic',
       watching,
       result: over ? { winner: g.result.winner || null, reason: g.result.reason } : null,
       created: r.created,
@@ -232,29 +232,8 @@ wss.on('connection', (ws) => {
         case 'doubt':
           g.doubt(c);
           break;
-        case 'reveal':
-          g.reveal(c);
-          break;
-        case 'double':
-          g.double(c);
-          break;
-        case 'call':
-          g.call(c);
-          break;
-        case 'backoff':
-          g.backOff(c);
-          break;
-        case 'allin':
-          g.allIn(c);
-          break;
-        case 'fold':
-          g.fold(c);
-          break;
         case 'giveup':
           g.giveUp(c, Number(msg.cardId));
-          break;
-        case 'take':
-          g.takePiece(c, String(msg.square || ''));
           break;
         case 'resign':
           g.resign(c);
@@ -270,7 +249,7 @@ wss.on('connection', (ws) => {
           room.rematch.add(c);
           if (room.rematch.size === 2) {
             // New game, colours swapped.
-            room.game = new Game({ time: room.time, hard: room.hard, openSpec: room.openSpec, mode: room.mode });
+            room.game = new Game({ time: room.time, hard: room.hard, openSpec: room.openSpec });
             room.seats = { w: room.seats.b, b: room.seats.w };
             room.rematch.clear();
             for (const s of room.sockets) if (s.color === 'w' || s.color === 'b') s.color = other(s.color);
@@ -340,4 +319,4 @@ setInterval(() => {
 load();
 for (const room of rooms.values()) watchClock(room);
 
-server.listen(PORT, () => console.log(`Chess Deck listening on :${PORT}`));
+server.listen(PORT, () => console.log(`Liar's Chess listening on :${PORT}`));

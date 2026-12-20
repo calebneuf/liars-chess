@@ -1,5 +1,5 @@
 {
-  "name": "chess-deck",
+  "name": "liars-chess",
   "version": "1.0.0",
   "description": "Two-player online chess where every move is played with a face-down card, and any card can be a lie.",
   "main": "src/server.js",

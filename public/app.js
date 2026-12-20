@@ -304,7 +304,6 @@
     loadGames();
     setInterval(() => { if (!document.hidden) loadGames(); }, 5000);
     if (store.get('oc-spec') === 'open') $('newForm').querySelector('input[name=spec][value=open]').checked = true;
-    if (store.get('oc-mode') === 'lives') $('newForm').querySelector('input[name=mode][value=lives]').checked = true;
     $('newForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.submitter || $('newForm').querySelector('button');
@@ -317,13 +316,11 @@
         store.set('oc-listed', $('listed').checked ? '1' : '0');
         const spec = $('newForm').querySelector('input[name=spec]:checked').value;
         store.set('oc-spec', spec);
-        const mode = $('newForm').querySelector('input[name=mode]:checked').value;
-        store.set('oc-mode', mode);
         const [base, inc] = v.split('|').map(Number);
         const r = await fetch('/api/new', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec, listed: $('listed').checked, mode }),
+          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec, listed: $('listed').checked }),
         });
         const { id } = await r.json();
         location.href = '/g/' + encodeURIComponent(id);
@@ -545,51 +542,6 @@
         setXY(el, to);
       }
     }
-    // A piece lost to an all in: its square flashes red three times, then
-    // the piece blows apart. The real piece is already gone from the
-    // position; a stand-in plays the scene in its own layer on the board.
-    // quick: for stepping through a review. No red flashes or wait, just
-    // the burst and the sound, so clicking through stays snappy.
-    function explodePiece(sq, type, color, quick = false) {
-      const sqBox = sqEl[sq];
-      if (!sqBox) return;
-      const layer = document.createElement('div');
-      layer.className = 'boomlayer';
-      const ghost = document.createElement('div');
-      ghost.className = `pc pc-${color}${okType(type)} doomed`;
-      setXY(ghost, sq);
-      layer.append(ghost);
-      boardEl.append(layer);
-      if (!quick) {
-        sqBox.classList.add('doom');
-        [0, 300, 600].forEach((t, i) => setTimeout(() => tone(220 - i * 30, 0.09, 'square', 0.08), t));
-      }
-      setTimeout(() => {
-        sqBox.classList.remove('doom');
-        const { c, r } = sqXY(sq);
-        const burst = document.createElement('div');
-        burst.className = 'burst';
-        burst.style.left = (c + 0.5) * 12.5 + '%';
-        burst.style.top = (r + 0.5) * 12.5 + '%';
-        const colors = ['#ff5a4a', '#ffb02e', '#ffe08a', '#fff', color === 'w' ? '#f4f4f0' : '#3a3836'];
-        for (let i = 0; i < 18; i++) {
-          const bit = document.createElement('i');
-          const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.4;
-          const dist = 40 + Math.random() * 70;
-          bit.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
-          bit.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
-          bit.style.background = colors[i % colors.length];
-          bit.style.animationDelay = Math.random() * 60 + 'ms';
-          burst.append(bit);
-        }
-        layer.append(burst);
-        ghost.classList.add('blown');
-        sfx.capture();
-        tone(70, 0.4, 'sawtooth', 0.12, 0.4);
-        if (!quick) restart($('boardwrap'), 'jolt');
-        setTimeout(() => layer.remove(), quick ? 600 : 900);
-      }, quick ? 0 : 900);
-    }
 
     // A king moving two files is castling: slide the rook too.
     function withCastle(from, to) {
@@ -615,8 +567,6 @@
         if (lm && (lm.from === sq || lm.to === sq)) el.classList.add('hl');
       }
       if (S.check && sqEl[S.check] && rv == null && peek == null) sqEl[S.check].classList.add('chk');
-      for (const el of Object.values(sqEl)) el.classList.remove('take');
-      if (S.picking && S.picking.by === me && !S.result) for (const sq of S.picking.squares) sqEl[sq]?.classList.add('take');
       if (selSq) {
         sqEl[selSq].classList.add('sel');
         for (const m of targets(selSq)) {
@@ -723,13 +673,6 @@
       }
       const sq = sqFromPoint(e.clientX, e.clientY);
       if (!sq) return;
-      if (S.picking && S.picking.by === me && !S.result) {
-        if (S.picking.squares.includes(sq)) {
-          sfx.capture();
-          send({ t: 'take', square: sq });
-        } else toast('Pick one of the glowing pieces.');
-        return;
-      }
       if (selSq && targets(selSq).some((m) => m.to === sq)) {
         tryMove(selSq, sq, false);
         return;
@@ -942,15 +885,13 @@
     function renderSlot(ev) {
       const label = $('slotLabel');
       if (ev && ev.type === 'doubt') {
-        slotEl.dataset.stage = '';
         reveal = { type: ev.card.type, color: other(ev.by), honest: ev.honest };
-        slotEl.innerHTML = `<div class="flip"><div class="cardback"></div>${faceHTML(reveal.type, reveal.color)}</div><div class="verdict ${reveal.honest ? 'good' : 'bad'}">${reveal.honest ? 'Honest' : 'Bluff!'}${ev.doubled ? ' ×2' : ''}</div>`;
+        slotEl.innerHTML = `<div class="flip"><div class="cardback"></div>${faceHTML(reveal.type, reveal.color)}</div><div class="verdict ${reveal.honest ? 'good' : 'bad'}">${reveal.honest ? 'Honest' : 'Bluff!'}</div>`;
         label.textContent = 'Flipped';
         requestAnimationFrame(() => requestAnimationFrame(() => slotEl.querySelector('.flip')?.classList.add('open')));
         return;
       }
       const p = S.pending;
-      slotEl.dataset.stage = p ? p.stage : '';
       if (p) {
         reveal = null;
         if (p.by === me) {
@@ -989,19 +930,6 @@
         h += '</span>';
         if (lost.length) h += `<span class="tk gone" title="Given up: ${lost.map((t) => NAMES[okType(t)]).join(', ')}">${lost.map((t) => `<span class="chip t-${okType(t)}">${chipFace(okType(t))}</span>`).join('')}</span>`;
         el.querySelector('.tokens').innerHTML = h;
-      } else if (S.doubts) {
-        const R = S.rules || { doubtsMax: 3, doubtRecharge: 5, allInRecharge: 10 };
-        const left = S.doubts[color];
-        const next = R.doubtRecharge - ((S.doubtCharge && S.doubtCharge[color]) || 0);
-        const wait = S.allInWait ? S.allInWait[color] : 0;
-        const who = mine ? 'You have' : (color === 'w' ? 'White has' : 'Black has');
-        const tk = el.querySelector('.tokens');
-        let h = `<span class="tk doubts" title="${who} ${left} of ${R.doubtsMax} doubts${left < R.doubtsMax ? `. Next one back in ${next} move${next > 1 ? 's' : ''}` : ''}">`;
-        for (let i = 0; i < R.doubtsMax; i++) h += `<span class="sh${i < left ? ' on' : ''}">${doubtIco()}</span>`;
-        if (left < R.doubtsMax) h += `<small>+1 in ${next}</small>`;
-        h += '</span>';
-        h += `<span class="tk allin${wait ? '' : ' on'}" title="${wait ? `All in recharging: ${wait} more move${wait > 1 ? 's' : ''}` : 'All in ready'}">${ico('flame')}${wait ? `<small>${wait}</small>` : ''}</span>`;
-        tk.innerHTML = h;
       }
       el.classList.toggle('turn', !S.result && (S.actor || S.turn) === color && !!players.w && !!players.b);
       // pieces this colour has taken
@@ -1177,12 +1105,6 @@
         if ((e.status === 'accepted' || e.status === 'backed' || e.status === 'folded') && lie) {
           tag('venetian-mask', 'lie', e.audited ? 'A bluff, found when the deck was refreshed' : 'A bluff nobody caught');
         }
-        if (e.doubled) tag(e.status === 'backed' ? 'undo-2' : 'chevrons-up', 'gold', e.status === 'backed' ? 'Doubled, and the doubter backed off' : 'Doubled: stakes ×2');
-        if (e.allin) tag(e.status === 'folded' ? 'flag' : 'flame', 'allin', e.status === 'folded' ? 'All in: the doubter folded' : 'All in');
-        if (e.took) {
-          const t = okType(e.took.piece);
-          tag('skull', 'took', (e.took.from === 'w' ? 'White' : 'Black') + ' lost a ' + NAMES[t].toLowerCase() + ' on ' + e.took.square, `<i class="pc-${e.took.from}${t}"></i>`);
-        }
         if (e.lost) {
           const who = e.lost.color === 'w' ? 'White' : 'Black';
           const t = e.lost.card ? okType(e.lost.card) : null;
@@ -1224,9 +1146,6 @@
       if (!f) return '';
       if (f.kind === 'start') return 'Start of the game. Use ◀ ▶ or the arrow keys to step through.';
       const e = f.entry != null ? S.log[f.entry] : null;
-      if (f.kind === 'take') {
-        return `💥 ${COLOR(f.by)} won the all in and took ${COLOR(f.color)}'s ${NAMES[okType(f.piece)].toLowerCase()} on ${f.square}.`;
-      }
       if (f.kind === 'undo') return `↩ The doubt caught it: ${e.san} is undone and ${COLOR(e.color)} loses the turn.`;
       const card = e.card ? NAMES[okType(e.card)] : '?';
       const piece = NAMES[okType(e.piece)].toLowerCase();
@@ -1237,13 +1156,11 @@
       else t += ': honest.';
       const how = {
         caught: ' It was doubted and caught.',
-        backed: ' It was doubled and the doubter backed off.',
-        folded: ' It went all in and the doubter folded.',
         honest: ' It was doubted and survived.',
         accepted: j && j.k === 'lie' ? (e.audited ? ' Nobody doubted it; it showed up at the reshuffle.' : ' Nobody doubted it.') : '',
       }[e.status] || '';
       const life = e.lost ? ` ${COLOR(e.lost.color)} lost a life${e.lost.card ? ' and gave up a ' + NAMES[okType(e.lost.card)].toLowerCase() + ' card' : ''}.` : '';
-      return t + how + (e.allin && e.status !== 'folded' ? ' (all in)' : e.doubled ? ' (doubled)' : '') + life;
+      return t + how + life;
     }
 
     // Arrow and badge layer on the board.
@@ -1280,8 +1197,6 @@
       } else if (f.kind === 'undo') {
         arrow(f.to, f.from, true);
         badge(f.from, '↩', 'caught', 'Move undone');
-      } else if (f.kind === 'take') {
-        badge(f.square, '💥', 'caught', 'Piece taken after an all in');
       }
     }
 
@@ -1291,7 +1206,7 @@
       const f = S.history[i];
       const prev = S.history[i - 1];
       pos = parseFen(f.fen);
-      rvMove = f.kind === 'move' || f.kind === 'undo' ? { from: f.from, to: f.to } : f.kind === 'take' ? { from: f.square, to: f.square } : null;
+      rvMove = f.kind === 'move' || f.kind === 'undo' ? { from: f.from, to: f.to } : null;
       let anims = [];
       if (animate && f.kind === 'move') anims = withCastle(f.from, f.to);
       if (animate && f.kind === 'undo') anims = withCastle(f.to, f.from);
@@ -1299,7 +1214,6 @@
       paintSquares();
       drawAnnot(f);
       renderRvHands(f);
-      if (animate && f.kind === 'take' && prev) explodePiece(f.square, f.piece, f.color, true);
     }
 
     // The hands both players held at this point of the game: the opponent's
@@ -1358,7 +1272,7 @@
       const prev = S.trail[i + 1];
       boardEl.querySelectorAll('.boomlayer').forEach((l) => l.remove());
       pos = parseFen(f.fen);
-      rvMove = f.kind === 'move' || f.kind === 'undo' ? { from: f.from, to: f.to } : f.kind === 'take' ? { from: f.square, to: f.square } : null;
+      rvMove = f.kind === 'move' || f.kind === 'undo' ? { from: f.from, to: f.to } : null;
       let anims = [];
       if (animate === 'fwd' && f.kind === 'move') anims = withCastle(f.from, f.to);
       if (animate === 'back' && prev && prev.kind === 'move') anims = withCastle(prev.to, prev.from);
@@ -1448,7 +1362,6 @@
     function renderStatus() {
       const st = $('status');
       const P = S.pending;
-      const stage = P ? P.stage : null;
       const playing = me === 'w' || me === 'b';
       const both = players.w && players.b;
       let main = '';
@@ -1471,34 +1384,6 @@
           sub = `Click a card in your hand to give it up. It goes face-up and your hand shrinks to ${lv - 1} for good.`;
           if (lv <= 1) warn = 'This is your last life: giving it up loses the game.';
         } else sub = 'They are picking a card to give up. It will be shown face-up.';
-      } else if (stage === 'challenged') {
-        if (P.by === me) {
-          main = 'They doubt your card!';
-          sub = 'Flip it now. Or Double: they call (loser pays double cards) or back off (−1 card). Or All in: they call (loser gives up a piece, winner picks) or fold (−2 cards). No clock while you decide.';
-        } else {
-          main = 'You doubted their card.';
-          sub = 'Waiting: will they flip it, double or go all in?';
-        }
-      } else if (S.picking) {
-        const mine = S.picking.by === me;
-        main = mine ? 'You won the all in!' : 'You lost the all in.';
-        sub = mine ? 'Click one of their glowing pieces to take it off the board. Not the king.' : 'They are picking one of your pieces to take.';
-      } else if (stage === 'allin') {
-        if (P.by === me) {
-          main = 'You went all in!';
-          sub = 'Waiting: will they call or fold?';
-        } else {
-          main = 'They went ALL IN!';
-          sub = 'Call: the card flips and the loser gives up a piece of the winner’s choice (a lie is also undone). Fold: you lose 2 cards and the move stands.';
-        }
-      } else if (stage === 'doubled') {
-        if (P.by === me) {
-          main = 'You doubled.';
-          sub = 'Waiting: will they call or back off?';
-        } else {
-          main = 'They doubled!';
-          sub = 'Call: the card flips and the loser pays double (a liar loses 4 cards, you lose 2 if it was honest). Back off: you lose 1 card and the move stands.';
-        }
       } else if (S.turn === me) {
         if (P && P.by !== me) {
           main = S.legal.length ? 'They played a card face-down.' : 'They played a card. You have no moves.';
@@ -1514,9 +1399,7 @@
           else if (card.type !== pos[selSq].type) {
             warn = S.check
               ? `Bluff out of check: ${NAMES[okType(card.type)]} card on a ${what}. If caught, you lose the game.`
-              : S.lives
-                ? `Bluff: ${NAMES[okType(card.type)]} card on a ${what}. If caught, the move is undone and you lose a life.`
-                : `Bluff: ${NAMES[okType(card.type)]} card on a ${what}. If caught, the move is undone and you lose 2 cards (4 if doubled).`;
+              : `Bluff: ${NAMES[okType(card.type)]} card on a ${what}. If caught, the move is undone and you lose a life.`;
           } else sub = `Honest: ${NAMES[okType(card.type)]} card.`;
         }
       } else {
@@ -1539,14 +1422,8 @@
       let btns = null;
       if (playing && both && !S.result && P) {
         // No Accept button: just play your move. It only appears when you have no move to play.
-        const left = S.doubts ? S.doubts[me] : 3;
-        const doubtBtn = S.lives ? ['doubt', 'Doubt it', 'red'] : left > 0 ? ['doubt', `Doubt it · ${left} left`, 'red'] : ['doubt', 'No doubts left', 'red', true];
-        if (stage === 'open' && P.by !== me) btns = S.legal.length ? [doubtBtn] : [doubtBtn, ['accept', 'Accept', '']];
-        const wait = S.allInWait ? S.allInWait[me] : 0;
-        const allinBtn = wait > 0 ? ['allin', `All in · ${wait} move${wait > 1 ? 's' : ''}`, 'red', true] : ['allin', 'All in', 'red'];
-        if (stage === 'challenged' && P.by === me) btns = [allinBtn, ['double', 'Double ×2', 'gold'], ['reveal', 'Flip it', 'grey']];
-        if (stage === 'allin' && P.by !== me) btns = [['call', 'Call', 'red'], ['fold', 'Fold (−2)', 'grey']];
-        if (stage === 'doubled' && P.by !== me) btns = [['call', 'Call', 'red'], ['backoff', 'Back off (−1)', 'grey']];
+        const doubtBtn = ['doubt', 'Doubt it', 'red'];
+        if (P.by !== me && !S.losing) btns = S.legal.length ? [doubtBtn] : [doubtBtn, ['accept', 'Accept', '']];
       }
       const giving = !!(playing && both && !S.result && S.losing && S.losing.by === me && !peek);
       handEl.classList.toggle('giveup', giving);
@@ -1660,7 +1537,7 @@
         const watching = S.openSpec && me !== 'w' && me !== 'b';
         const li = S.log.length - 1;
         const last = S.log[li];
-        drawAnnot(watching && S.lastMove && last && !S.picking ? { kind: 'move', from: S.lastMove.from, to: S.lastMove.to, entry: li } : null);
+        drawAnnot(watching && S.lastMove && last ? { kind: 'move', from: S.lastMove.from, to: S.lastMove.to, entry: li } : null);
       }
       renderHand(ev, firstLoad);
 
@@ -1679,7 +1556,7 @@
       plate($('mePlate'), other(top));
       clockAt = performance.now();
       paintClocks();
-      $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.lives ? ' · Lives mode' : '') + (S.hard ? ' · Hard mode' : '') + (S.openSpec ? ' · Spectators see all cards' : '');
+      $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.hard ? ' · Hard mode' : '') + (S.openSpec ? ' · Spectators see all cards' : '');
       $('invite').querySelector('p').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + '. The game starts when they open it.';
       renderMoves();
       renderReview();
@@ -1688,61 +1565,23 @@
       renderResult();
 
       if (ev && ev.type === 'doubt') {
-        const x2 = ev.allin ? ' ALL IN' : ev.doubled ? ' ×2' : '';
-        const liarLoses = ev.doubled ? 4 : 2;
-        const doubterLoses = ev.doubled ? '2 cards' : 'a card';
         setTimeout(() => {
           if (ev.honest) {
             sfx.honest();
-            stamp('HONEST' + x2, true);
+            stamp('HONEST', true);
           } else {
             sfx.bluff();
-            stamp('BLUFF!' + x2, false);
+            stamp('BLUFF!', false);
             restart($('boardwrap'), 'shake');
           }
         }, 450);
-        if (ev.lives) {
-          const iLose = ev.loser === me;
-          if (!S.result) toast(iLose ? (ev.honest ? 'Their card was honest. Give up a card.' : 'Caught! Your move is undone. Give up a card.') : (ev.honest ? 'You were honest. They give up a card.' : 'Caught them! Move undone, they give up a card.'));
-        } else if (ev.allin) {
-          const iWon = ev.honest ? ev.by !== me : ev.by === me;
-          if (!S.result) toast(iWon ? 'You won the all in! Pick a piece to take.' : 'You lost the all in. They pick one of your pieces.');
-        } else if (ev.by === me) toast(ev.honest ? `Their card was honest. You lose ${doubterLoses}.` : `Caught them! Move undone, they lose ${liarLoses} cards.`);
-        else toast(ev.honest ? `You were honest. They lose ${doubterLoses}.` : `Caught! Your move is undone and you lose ${liarLoses} cards.`);
+        const iLose = ev.loser === me;
+        if (!S.result) toast(iLose ? (ev.honest ? 'Their card was honest. Give up a card.' : 'Caught! Your move is undone. Give up a card.') : (ev.honest ? 'You were honest. They give up a card.' : 'Caught them! Move undone, they give up a card.'));
       }
       if (ev && ev.type === 'giveup') {
         sfx.capture();
         const who = ev.by === me ? 'You' : ev.by === 'w' ? 'White' : 'Black';
         if (ev.card) toast(`${who} gave up a ${NAMES[okType(ev.card)]} card. ${ev.lives} li${ev.lives === 1 ? 'fe' : 'ves'} left.`);
-      }
-      if (ev && ev.type === 'challenge') {
-        sfx.select();
-        stamp('DOUBT?', null);
-        if (ev.by !== me) toast('They doubt your card. Flip, double, or all in?');
-      }
-      if (ev && ev.type === 'allin') {
-        sfx.bluff();
-        stamp('ALL IN', null);
-        restart($('boardwrap'), 'shake');
-        if (ev.by !== me) toast('They went all in! Call, or fold?');
-      }
-      if (ev && ev.type === 'fold') {
-        toast(ev.by === me ? 'You folded and lose 2 cards. The move stands.' : 'They folded and lose 2 cards. Your secret is safe.');
-      }
-      if (ev && ev.type === 'take') {
-        explodePiece(ev.square, ev.piece, ev.from);
-        const nm = NAMES[okType(ev.piece)].toLowerCase();
-        toast(ev.by === me ? `You took their ${nm}.` : `They took your ${nm}.`);
-      }
-      if (ev && ev.type === 'double') {
-        sfx.deal(0);
-        sfx.deal(2);
-        stamp('DOUBLE ×2', null);
-        restart(slotEl, 'wiggle');
-        if (ev.by !== me) toast('They doubled! Call, or back off?');
-      }
-      if (ev && ev.type === 'backoff') {
-        toast(ev.by === me ? 'You backed off and lose a card. The move stands.' : 'They backed off and lose a card. Your secret is safe.');
       }
       if (ev && ev.type === 'play' && ev.reshuffled) {
         const a = ev.reshuffled;

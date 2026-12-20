@@ -1,12 +1,18 @@
-// Plain-node checks of the Chess Deck rules. Run: npm test
+// Plain-node checks of the Liar's Chess rules. Run: npm test
 const assert = require('assert');
 const { Game, DECK } = require('../src/game');
 
 let passed = 0;
+let failed = 0;
 function test(name, fn) {
-  fn();
-  passed++;
-  console.log('ok -', name);
+  try {
+    fn();
+    passed++;
+    console.log('ok -', name);
+  } catch (e) {
+    failed++;
+    console.log('FAIL -', name, '\n   ', e.message);
+  }
 }
 const other = (c) => (c === 'w' ? 'b' : 'w');
 // Put a card of the given type into a hand and return its id.
@@ -15,18 +21,17 @@ function give(g, color, type) {
   g.hands[color].push(card);
   return card.id;
 }
-// Doubt the last move, and have the mover flip without doubling.
+// Doubt the last move: the card flips at once.
 function doubtAndFlip(g, doubter) {
   g.doubt(doubter);
-  g.reveal(other(doubter));
 }
 
 // ----- hands and the deck -----
 
-test('hands start at 4 for White and 5 for Black', () => {
+test('hands start at 5 for White and 6 for Black', () => {
   const g = new Game();
-  assert.strictEqual(g.hands.w.length, 4);
-  assert.strictEqual(g.hands.b.length, 5);
+  assert.strictEqual(g.hands.w.length, 5);
+  assert.strictEqual(g.hands.b.length, 6);
 });
 
 test('each deck is a starting army plus an extra king and two wilds: 19 cards', () => {
@@ -58,34 +63,10 @@ test('the draw pile shrinks with each move, cards stay in the deck after capture
 test('honest move, accepted by replying', () => {
   const g = new Game();
   g.play('w', give(g, 'w', 'p'), 'e2', 'e4');
-  assert.strictEqual(g.hands.w.length, 5, 'White refills to 5');
+  assert.strictEqual(g.hands.w.length, 6, 'White refills to 6');
   g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
   assert.strictEqual(g.log[0].status, 'accepted');
   assert.strictEqual(g.pending.by, 'b');
-});
-
-test('doubting an honest card costs the doubter one card and the move stands', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'n'), 'g1', 'f3');
-  const before = g.hands.b.length;
-  doubtAndFlip(g, 'b');
-  assert.strictEqual(g.hands.b.length, before - 1);
-  assert.strictEqual(g.chess.get('f3').type, 'n');
-  assert.strictEqual(g.chess.turn(), 'b');
-  assert.strictEqual(g.log[0].status, 'honest');
-});
-
-test('a caught bluff is undone, the liar loses the turn and 2 cards', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // queen card on a pawn move
-  doubtAndFlip(g, 'b');
-  assert.strictEqual(g.chess.get('e2').type, 'p');
-  assert.ok(!g.chess.get('e4'));
-  assert.strictEqual(g.chess.turn(), 'b');
-  assert.strictEqual(g.hands.w.length, 3);
-  assert.strictEqual(g.log[0].status, 'caught');
-  g.play('b', give(g, 'b', 'p'), 'd7', 'd5');
-  assert.strictEqual(g.chess.get('d5').type, 'p');
 });
 
 test('caught bluffing out of check loses the game', () => {
@@ -122,160 +103,9 @@ test('illegal moves and wrong turns are refused', () => {
   assert.throws(() => g.play('w', 999999999, 'e2', 'e4'), /Pick a card/);
 });
 
-test('penalties never take the last card', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
-  g.hands.w.splice(1); // leave White one card
-  doubtAndFlip(g, 'b');
-  assert.strictEqual(g.hands.w.length, 1);
-});
-
 // ----- double down -----
 
-test('doubling: backing off costs the doubter 1 card, the card stays hidden', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // a bluff
-  const b = g.hands.b.length;
-  g.doubt('b');
-  assert.throws(() => g.play('b', give(g, 'b', 'p'), 'e7', 'e5'), /Settle the doubt/);
-  g.double('w');
-  g.backOff('b');
-  assert.strictEqual(g.hands.b.length, b); // +1 given above, -1 penalty
-  assert.strictEqual(g.chess.get('e4').type, 'p', 'move stands');
-  assert.strictEqual(g.log[0].status, 'backed');
-  assert.strictEqual(g.view('b').log[0].card, null, 'card stays secret');
-});
-
-test('doubling: a called bluff costs the liar 4 cards', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
-  g.hands.w.push(...[1, 2].map(() => ({ id: Math.random(), type: 'p' }))); // 7 cards in hand
-  g.doubt('b');
-  g.double('w');
-  g.call('b');
-  assert.strictEqual(g.hands.w.length, 3);
-  assert.ok(!g.chess.get('e4'));
-});
-
-test('doubling: calling an honest card costs the doubter 2 cards', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'p'), 'e2', 'e4');
-  const b = g.hands.b.length;
-  g.doubt('b');
-  g.double('w');
-  g.call('b');
-  assert.strictEqual(g.hands.b.length, b - 2);
-  assert.strictEqual(g.log[0].status, 'honest');
-});
-
-test('only the right player can take each step of a doubt', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'p'), 'e2', 'e4');
-  assert.throws(() => g.doubt('w'), /Nothing to doubt/);
-  g.doubt('b');
-  assert.throws(() => g.double('b'), /Nothing to double/);
-  assert.throws(() => g.accept('b'), /Nothing to accept/);
-  g.double('w');
-  assert.throws(() => g.call('w'), /Nothing to call/);
-  assert.strictEqual(g.actor(), 'b');
-});
-
 // ----- all in -----
-
-test('all in, honest pawn card called: the mover takes one of the doubter pawns', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'p'), 'e2', 'e4');
-  const b = g.hands.b.length;
-  g.doubt('b');
-  g.allIn('w');
-  assert.strictEqual(g.actor(), 'b');
-  assert.throws(() => g.fold('w'), /Nothing to fold/);
-  g.call('b');
-  assert.strictEqual(g.hands.b.length, b, 'no cards lost, a piece instead');
-  assert.strictEqual(g.chess.get('e4').type, 'p', 'move stands');
-  const v = g.view('w');
-  assert.strictEqual(v.picking.by, 'w');
-  assert.ok(v.picking.squares.includes('d7'));
-  assert.ok(!v.picking.squares.includes('d8'), 'a pawn claim cannot take the queen');
-  assert.ok(!v.picking.squares.includes('g8'), 'or a knight');
-  assert.ok(!v.picking.squares.includes('e8'), 'never the king');
-  assert.deepStrictEqual(v.legal, [], 'nobody moves until the piece is taken');
-  assert.throws(() => g.play('b', give(g, 'b', 'p'), 'e7', 'e5'), /taken/);
-  assert.throws(() => g.takePiece('b', 'd1'), /Nothing to take/);
-  assert.throws(() => g.takePiece('w', 'e1'), /highlighted/);
-  assert.throws(() => g.takePiece('w', 'd8'), /highlighted/);
-  g.takePiece('w', 'd7');
-  assert.ok(!g.chess.get('d7'), 'pawn gone');
-  assert.strictEqual(g.chess.turn(), 'b');
-  assert.deepStrictEqual(g.log[0].took, { square: 'd7', piece: 'p', from: 'b' });
-  g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
-});
-
-test('all in, bluff called: move undone and the doubter takes a liar piece', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
-  g.doubt('b');
-  g.allIn('w');
-  g.call('b');
-  assert.ok(!g.chess.get('e4'), 'move undone');
-  assert.strictEqual(g.view('b').picking.by, 'b');
-  assert.ok(!g.view('b').picking.squares.includes('a1'), 'capped by the pawn claim');
-  g.takePiece('b', 'a2');
-  assert.ok(!g.chess.get('a2'));
-});
-
-test('a queen claim can take anything but the king; removing a rook ends its castling', () => {
-  const g = new Game();
-  g.chess.load('rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR w KQkq - 0 1');
-  g.play('w', give(g, 'w', 'q'), 'd1', 'g4');
-  g.doubt('b');
-  g.allIn('w');
-  g.call('b');
-  const sq = g.view('w').picking.squares;
-  assert.ok(sq.includes('d8') && sq.includes('a8'));
-  g.takePiece('w', 'a8');
-  assert.ok(!g.chess.fen().split(' ')[2].includes('q'), 'castling right on that side gone');
-});
-
-test('all in recharges after 10 of your own moves', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'p'), 'e2', 'e4');
-  g.doubt('b');
-  g.allIn('w');
-  g.fold('b');
-  assert.strictEqual(g.view('w').allInWait.w, 10);
-  g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
-  g.play('w', give(g, 'w', 'n'), 'g1', 'f3');
-  g.doubt('b');
-  assert.throws(() => g.allIn('w'), /recharges 9 more/);
-  g.double('w');
-});
-
-test('doubts: 3 in reserve, a right doubt is refunded, one back every 5 moves', () => {
-  const g = new Game();
-  const bounce = [['g1', 'f3', 'g8', 'f6'], ['f3', 'g1', 'f6', 'g8']];
-  // Three honest moves doubted: Black spends all 3 doubts.
-  for (let i = 0; i < 3; i++) {
-    const [a, b, c, d] = bounce[i % 2];
-    g.play('w', give(g, 'w', 'n'), a, b);
-    g.doubt('b');
-    g.reveal('w');
-    if (i < 2) g.play('b', give(g, 'b', 'n'), c, d);
-  }
-  assert.strictEqual(g.doubts.b, 0);
-  g.play('b', give(g, 'b', 'n'), 'g8', 'f6');
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // a lie
-  assert.throws(() => g.doubt('b'), /No doubts left/);
-  // Black has made 3 moves; two more win a doubt back.
-  g.play('b', give(g, 'b', 'p'), 'e7', 'e6');
-  g.play('w', give(g, 'w', 'p'), 'd2', 'd3');
-  g.play('b', give(g, 'b', 'p'), 'd7', 'd6');
-  assert.strictEqual(g.doubts.b, 1);
-  g.play('w', give(g, 'w', 'q'), 'c2', 'c3'); // another lie
-  g.doubt('b');
-  g.reveal('w');
-  assert.strictEqual(g.doubts.b, 1, 'a right doubt comes back');
-});
 
 test('at a reshuffle, cards of captured pieces leave the deck and the ledger follows', () => {
   const g = new Game();
@@ -308,44 +138,6 @@ test('a promoted piece gets its own card at the next reshuffle', () => {
   g.play('w', g.hands.w.find((c) => c.type !== 'q').id, 'e1', 'd2');
   assert.strictEqual(g.decks.w.limits.q, 2, 'two queens on the board, two queen cards');
   assert.strictEqual(g.decks.w.draw.filter((c) => c.type === 'p').length, 0, 'no pawn cards shuffled back in');
-});
-
-test('folding against an all in costs 2 cards and the move stands', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
-  const b = g.hands.b.length;
-  g.doubt('b');
-  g.allIn('w');
-  g.fold('b');
-  assert.strictEqual(g.hands.b.length, b - 2);
-  assert.strictEqual(g.chess.get('e4').type, 'p');
-  assert.strictEqual(g.log[0].status, 'folded');
-  assert.strictEqual(g.view('b').log[0].card, null, 'card stays secret');
-});
-
-test('a piece that would leave the idle king in check cannot be taken', () => {
-  const g = new Game();
-  // Black (to move) rook on e8 is shielded from the White king on e1 by the
-  // Black knight on e5. Taking that knight would leave White in check.
-  g.chess.load('4r2k/8/8/4n3/8/8/8/4K2R b - - 0 1');
-  assert.ok(!g.takeable('b').includes('e5'));
-  assert.ok(g.takeable('b').includes('e8'));
-});
-
-test('all in clock: deciding and picking are free', () => {
-  const { g, t } = clockGame(60000, 0);
-  g.play('w', give(g, 'w', 'p'), 'e2', 'e4');
-  g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
-  g.doubt('w');
-  g.allIn('b');
-  t.now += 20000;
-  g.call('w');
-  t.now += 20000;
-  assert.strictEqual(g.running, null, 'picking is off the clock');
-  g.takePiece('b', 'd2');
-  assert.strictEqual(g.timeLeft('w'), 60000);
-  assert.strictEqual(g.timeLeft('b'), 60000);
-  assert.strictEqual(g.running, 'w');
 });
 
 // ----- ledger and audit -----
@@ -391,7 +183,7 @@ test('a reshuffle refills the deck and costs nothing, bluffs stay secret', () =>
   g.play('w', g.hands.w[0].id, 'd2', 'd4'); // needs a draw: reshuffles
   assert.ok(g.event.reshuffled, 'reshuffled');
   assert.strictEqual(g.decks.w.cycle, cycle + 1);
-  assert.strictEqual(g.hands.w.length, 5, 'full hand, no penalty');
+  assert.strictEqual(g.hands.w.length, 6, 'full hand, no penalty');
   assert.strictEqual(g.view('b').log[0].card, null, 'the bluff stays hidden');
 });
 
@@ -439,17 +231,13 @@ test('clock waits for White, then charges whoever must act and adds increment', 
   g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
   assert.strictEqual(g.timeLeft('b'), 52000, '60s - 10s + 2s');
   t.now += 4000;
-  g.doubt('w');
+  g.doubt('w'); // honest: White was wrong and gives up a card
   assert.strictEqual(g.timeLeft('w'), 56000);
-  assert.strictEqual(g.running, null, 'bluff decisions are off the clock');
-  t.now += 3000;
-  g.double('b');
-  assert.strictEqual(g.timeLeft('b'), 52000, 'deciding to double cost nothing');
-  assert.strictEqual(g.running, null);
+  assert.strictEqual(g.running, null, 'picking a card to give up is off the clock');
   t.now += 9000;
-  g.call('w');
-  assert.strictEqual(g.timeLeft('w'), 56000, 'deciding to call cost nothing');
-  assert.strictEqual(g.running, 'w', 'clock runs again once the doubt is settled');
+  g.giveUp('w', g.hands.w[0].id);
+  assert.strictEqual(g.timeLeft('w'), 56000, 'picking cost nothing');
+  assert.strictEqual(g.running, 'w', 'clock runs again once the card is given up');
 });
 
 test('running out of time loses', () => {
@@ -493,45 +281,35 @@ test('hard mode hides the ledger until the game ends', () => {
   assert.ok(Array.isArray(new Game().view('w').ledger.w.rows));
 });
 
-test('the review history records moves, undone bluffs and taken pieces, after the game only', () => {
+test('the review history records moves and undone bluffs, after the game only', () => {
   const g = new Game();
   g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // a lie
-  g.doubt('b');
-  g.allIn('w');
-  g.call('b'); // caught: undone, Black takes a piece
-  g.takePiece('b', 'a2');
+  g.doubt('b'); // caught: undone
+  g.giveUp('w', g.hands.w.find((c) => c.type !== 'q').id);
   g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
   assert.strictEqual(g.view('w').history, null, 'hidden while playing');
   g.resign('w');
   const h = g.view('w').history;
-  assert.deepStrictEqual(h.map((f) => f.kind), ['start', 'move', 'undo', 'take', 'move']);
+  assert.deepStrictEqual(h.map((f) => f.kind), ['start', 'move', 'undo', 'move']);
   assert.strictEqual(h[1].to, 'e4');
-  assert.strictEqual(h[3].square, 'a2');
   assert.strictEqual(g.view('w').log[h[1].entry].status, 'caught');
   assert.strictEqual(g.view('w').log[h[1].entry].card, 'q');
-  assert.strictEqual(h[0].hands.w.length, 4, 'start: White holds 4');
+  assert.strictEqual(h[0].hands.w.length, 5, 'start: White holds 5');
   assert.strictEqual(h[1].hands.w[h[1].played], 'q', 'move: the hand before, and which card was played');
   assert.ok(Array.isArray(h[2].hands.b));
 });
 
-test('a game survives a save and load mid-doubt', () => {
+test('a game survives a save and load with a card on the table', () => {
   const { g, t } = clockGame(60000, 0);
   g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
   g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
-  g.doubt('w');
   t.now += 5000;
   const saved = JSON.parse(JSON.stringify(g));
   const h = Game.fromJSON(saved, { now: () => t.now });
-  assert.strictEqual(h.pending.stage, 'challenged');
   assert.strictEqual(h.pending.entry, h.log[1]);
   assert.deepStrictEqual(h.view('w').hand, g.view('w').hand);
-  t.now += 60000;
-  assert.strictEqual(h.timeLeft('w'), g.timeLeft('w'), 'paused decision clock restored');
-  h.allIn('b');
-  h.call('w');
-  assert.ok(h.picking, 'all in continues after loading');
-  assert.strictEqual(h.doubts.w, 2, 'doubts survive the save');
-  h.takePiece('b', 'd2');
+  h.doubt('w'); // honest pawn: White loses a life
+  assert.strictEqual(h.losing.by, 'w');
   assert.strictEqual(h.decks.b.discard.some((x) => x.entry === h.log[1]), true, 'discard still points at the log');
 });
 
@@ -556,18 +334,16 @@ test('open spectators see every card live, players and normal spectators do not'
 
 // ----- lives mode -----
 
-test('lives mode: 6 lives, hands of 6 (White starts with 5)', () => {
+test('6 lives, hands of 6 (White starts with 5)', () => {
   const g = new Game({ mode: 'lives' });
-  assert.strictEqual(g.view('w').mode, 'lives');
   assert.deepStrictEqual(g.view('w').lives, { w: 6, b: 6 });
   assert.strictEqual(g.hands.w.length, 5);
   assert.strictEqual(g.hands.b.length, 6);
   g.play('w', g.hands.w[0].id, 'e2', 'e4');
   assert.strictEqual(g.hands.w.length, 6, 'draws back up to 6');
-  assert.strictEqual(new Game().view('w').lives, null, 'classic has no lives');
 });
 
-test('lives mode: a caught lie flips at once, is undone, and the liar gives up a card of their choice', () => {
+test('a caught lie flips at once, is undone, and the liar gives up a card of their choice', () => {
   const g = new Game({ mode: 'lives' });
   g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // a lie
   g.doubt('b');
@@ -587,7 +363,7 @@ test('lives mode: a caught lie flips at once, is undone, and the liar gives up a
   assert.strictEqual(g.hands.b.length, 6);
 });
 
-test('lives mode: a wrong doubt costs the doubter a life, and doubts are unlimited', () => {
+test('a wrong doubt costs the doubter a life, and doubts are unlimited', () => {
   const g = new Game({ mode: 'lives' });
   for (let i = 0; i < 4; i++) {
     const [f, t] = i % 2 ? ['g8', 'f6'] : ['f6', 'g8'];
@@ -601,7 +377,7 @@ test('lives mode: a wrong doubt costs the doubter a life, and doubts are unlimit
   assert.strictEqual(g.lost.b.length, 4);
 });
 
-test('lives mode: at 0 lives you lose', () => {
+test('at 0 lives you lose', () => {
   const g = new Game({ mode: 'lives' });
   g.lives.w = 1;
   g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
@@ -611,7 +387,7 @@ test('lives mode: at 0 lives you lose', () => {
   assert.strictEqual(g.result.reason, 'Out of lives');
 });
 
-test('lives mode: a given-up card never comes back at a reshuffle', () => {
+test('a given-up card never comes back at a reshuffle', () => {
   const g = new Game({ mode: 'lives' });
   g.lost.w = ['n'];
   g.hands.w = [];
@@ -623,7 +399,7 @@ test('lives mode: a given-up card never comes back at a reshuffle', () => {
   assert.strictEqual(g.decks.w.limits.n, 1);
 });
 
-test('lives mode: clocks stop while a card is being given up, and it saves and loads', () => {
+test('clocks stop while a card is being given up, and it saves and loads', () => {
   let now = 0;
   const g = new Game({ mode: 'lives', time: { base: 60000, inc: 0 }, now: () => now });
   g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
@@ -631,11 +407,11 @@ test('lives mode: clocks stop while a card is being given up, and it saves and l
   g.doubt('b');
   assert.strictEqual(g.running, null);
   const h = Game.fromJSON(JSON.parse(JSON.stringify(g)), { now: () => now });
-  assert.strictEqual(h.mode, 'lives');
   assert.deepStrictEqual(h.losing.by, 'w');
   h.giveUp('w', h.hands.w[0].id);
   assert.strictEqual(h.lives.w, 5);
   assert.strictEqual(h.running, 'b');
 });
 
-console.log(`\n${passed} passed`);
+console.log(`\n${passed} passed${failed ? `, ${failed} FAILED` : ''}`);
+if (failed) process.exit(1);
