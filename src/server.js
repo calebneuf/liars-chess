@@ -47,9 +47,18 @@ const socketsByIp = new Map(); // ip -> open connections
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.static(PUBLIC));
+// Pages, scripts and styles change with each deploy, so browsers and
+// Cloudflare must check back (cheap, thanks to ETags). Pieces, sounds and the
+// icon rarely change and may be kept for a day.
+app.use(
+  express.static(PUBLIC, {
+    setHeaders(res, file) {
+      res.set('Cache-Control', /\.(html|js|css)$/.test(file) ? 'no-cache' : 'public, max-age=86400');
+    },
+  })
+);
 app.use(express.json({ limit: '1kb' }));
-app.get('/g/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
+app.get('/g/:id', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/health', (req, res) => res.send('ok'));
 
 // Ads (Google AdSense), off unless a publisher id is set. They only show on
