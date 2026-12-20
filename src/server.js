@@ -64,7 +64,8 @@ function load() {
       room.game = Game.fromJSON(r.game);
       room.seats = r.seats;
       room.touched = r.touched;
-      room.listed = r.listed !== false;
+      // Games from before the lobby existed were never meant to be public.
+      room.listed = r.listed === true;
       room.created = r.created || r.touched;
       room.rematch = new Set(r.rematch);
       rooms.set(r.id, room);
@@ -132,6 +133,8 @@ app.get('/api/games', (req, res) => {
       else watching++;
     }
     if (!over && seated === 2 && !online.w && !online.b && now - r.touched > 30 * 60000) continue;
+    // An open seat nobody is waiting at any more.
+    if (!over && seated < 2 && !online.w && !online.b && now - r.touched > 10 * 60000) continue;
     games.push({
       id,
       status: over ? 'over' : seated < 2 ? 'open' : 'live',
