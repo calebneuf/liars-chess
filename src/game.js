@@ -47,6 +47,8 @@ class Game {
   constructor(opts = {}) {
     this.now = opts.now || Date.now;
     this.tc = normTime(opts.time);
+    // Hard mode: no claim ledger. Players keep count in their heads.
+    this.hard = !!opts.hard;
     // Clocks: remaining ms per side. Nobody's clock runs until White has
     // played a first move; after that whoever must act is on the clock.
     this.clock = this.tc ? { w: this.tc.base, b: this.tc.base } : null;
@@ -428,6 +430,13 @@ class Game {
     };
   }
 
+  // In hard mode only deck sizes are shown until the game ends.
+  ledgerView(color) {
+    const L = this.ledger(color);
+    if (!this.hard || this.result) return L;
+    return { cycle: L.cycle, draw: L.draw, discard: L.discard, hidden: true };
+  }
+
   // ----- what each seat may see -----
 
   view(color) {
@@ -463,7 +472,8 @@ class Game {
         : null,
       legal,
       lastMove: this.lastMove,
-      ledger: { w: this.ledger('w'), b: this.ledger('b') },
+      hard: this.hard,
+      ledger: { w: this.ledgerView('w'), b: this.ledgerView('b') },
       log: this.log.map((e) => ({
         color: e.color,
         san: e.san,

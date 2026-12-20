@@ -333,4 +333,17 @@ test('time out against a bare king is a draw', () => {
   assert.deepStrictEqual(h.g.result, { winner: null, reason: 'Time out vs insufficient material' });
 });
 
+test('hard mode hides the ledger until the game ends', () => {
+  const g = new Game({ hard: true });
+  g.play('w', g.hands.w[0].id, 'e2', 'e4');
+  const L = g.view('b').ledger.w;
+  assert.strictEqual(L.hidden, true);
+  assert.strictEqual(L.rows, undefined);
+  assert.strictEqual(typeof L.draw, 'number');
+  assert.strictEqual(g.view('b').hard, true);
+  g.resign('b');
+  assert.ok(Array.isArray(g.view('b').ledger.w.rows));
+  assert.ok(Array.isArray(new Game().view('w').ledger.w.rows));
+});
+
 console.log(`\n${passed} passed`);

@@ -177,6 +177,7 @@
     };
     fit();
     addEventListener('resize', fit);
+    $('hard').checked = store.get('oc-hard') === '1';
     $('newForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.submitter || $('newForm').querySelector('button');
@@ -185,11 +186,12 @@
       try {
         const v = $('newForm').querySelector('input[name=tc]:checked').value;
         store.set('oc-time', v);
+        store.set('oc-hard', $('hard').checked ? '1' : '');
         const [base, inc] = v.split('|').map(Number);
         const r = await fetch('/api/new', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ time: v === 'none' ? null : { base, inc } }),
+          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked }),
         });
         const { id } = await r.json();
         location.href = '/g/' + encodeURIComponent(id);
@@ -695,6 +697,12 @@
         el.innerHTML = `<div class="lgh"><b></b><span></span></div><div class="lgrow"></div>`;
         el.querySelector('b').textContent = who;
         el.querySelector('span').textContent = `Deck ${L.draw} · Discard ${L.discard}${L.cycle > 1 ? ' · Shuffle ' + L.cycle : ''}`;
+        if (L.hidden) {
+          el.classList.add('hid');
+          el.querySelector('.lgrow').textContent = 'Hard mode: claims hidden. Keep count yourself.';
+          box.append(el);
+          continue;
+        }
         const row = el.querySelector('.lgrow');
         for (const r of L.rows) {
           const chip = document.createElement('span');
@@ -944,7 +952,7 @@
       plate($('mePlate'), other(top));
       clockAt = performance.now();
       paintClocks();
-      $('tcinfo').textContent = S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock';
+      $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.hard ? ' · Hard mode' : '');
       $('invite').querySelector('p').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + '. The game starts when they open it.';
       renderMoves();
       renderLedger();

@@ -350,3 +350,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .lc.x { background: var(--red); color: #fff; transform: scale(1.08); animation: pop .4s var(--spring) both; }
 .lgnote { margin-top: 6px; font-size: 13px; font-weight: 800; color: #ffb27a; }
 .lg.sure .lgnote { color: #ff8f86; }
+
+/* ---------- hard mode ---------- */
+.hardpick { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; cursor: pointer; font-size: 14px; color: var(--muted); line-height: 1.35; }
+.newgame .hardpick input { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; margin: 1px 0 0; accent-color: var(--red); flex: none; }
+.hardpick b { color: #fff; margin-right: 4px; }
+.lg.hid .lgrow { color: var(--muted); font-size: 13px; font-weight: 700; font-style: italic; }

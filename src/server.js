@@ -24,15 +24,17 @@ app.post('/api/new', (req, res) => {
   // body.time: { base: minutes, inc: seconds }, or null for no clock
   const t = req.body && req.body.time;
   const time = t ? normTime({ base: Number(t.base) * 60000, inc: Number(t.inc) * 1000 }) : null;
-  rooms.set(id, makeRoom(time));
+  const hard = !!(req.body && req.body.hard === true);
+  rooms.set(id, makeRoom(time, hard));
   res.json({ id });
 });
 
-function makeRoom(time) {
+function makeRoom(time, hard = false) {
   return {
     time,
+    hard,
     flagTimer: null,
-    game: new Game({ time }),
+    game: new Game({ time, hard }),
     seats: { w: null, b: null }, // { token, name }
     sockets: new Set(),
     touched: Date.now(),
@@ -136,7 +138,7 @@ wss.on('connection', (ws) => {
           room.rematch.add(c);
           if (room.rematch.size === 2) {
             // New game, colours swapped.
-            room.game = new Game({ time: room.time });
+            room.game = new Game({ time: room.time, hard: room.hard });
             room.seats = { w: room.seats.b, b: room.seats.w };
             room.rematch.clear();
             for (const s of room.sockets) if (s.color === 'w' || s.color === 'b') s.color = other(s.color);
