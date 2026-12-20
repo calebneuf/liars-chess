@@ -21,6 +21,8 @@ app.get('/g/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/health', (req, res) => res.send('ok'));
 
 const rooms = new Map();
+// When the lobby went live. Older games were never meant to be listed.
+const LOBBY_START = 1797747403000;
 const newId = (n) => crypto.randomBytes(n).toString('base64url');
 
 // ----- saving -----
@@ -65,7 +67,7 @@ function load() {
       room.seats = r.seats;
       room.touched = r.touched;
       // Games from before the lobby existed were never meant to be public.
-      room.listed = r.listed === true;
+      room.listed = r.listed === true && r.created >= LOBBY_START;
       room.created = r.created || r.touched;
       room.rematch = new Set(r.rematch);
       rooms.set(r.id, room);
