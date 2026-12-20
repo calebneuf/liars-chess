@@ -16,6 +16,48 @@
   // ---------- sound ----------
   let muted = store.get('oc-muted') === '1';
   let actx;
+  // Recorded wood-on-wood sounds (Kenney, CC0) for moves and captures.
+  // Several takes of each, rotated so repeats don't sound robotic.
+  const SAMPLES = { move: ['move0', 'move1', 'move2'], capture: ['capture0', 'capture1'] };
+  const sampleBufs = {};
+  const sampleTurn = {};
+  function loadSamples() {
+    if (loadSamples.done) return;
+    loadSamples.done = true;
+    try {
+      actx = actx || new AudioContext();
+      for (const list of Object.values(SAMPLES)) {
+        for (const n of list) {
+          fetch('/sounds/' + n + '.mp3')
+            .then((r) => r.arrayBuffer())
+            .then((b) => actx.decodeAudioData(b))
+            .then((buf) => { sampleBufs[n] = buf; })
+            .catch(() => {});
+        }
+      }
+    } catch {}
+  }
+  function sample(kind, vol = 0.8, fallback) {
+    if (muted) return;
+    loadSamples();
+    const list = SAMPLES[kind];
+    sampleTurn[kind] = ((sampleTurn[kind] || 0) + 1) % list.length;
+    const buf = sampleBufs[list[sampleTurn[kind]]];
+    if (!buf) { if (fallback) fallback(); return; }
+    try {
+      if (actx.state === 'suspended') actx.resume();
+      const src = actx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 0.97 + Math.random() * 0.06;
+      const g = actx.createGain();
+      g.gain.value = vol;
+      src.connect(g).connect(actx.destination);
+      src.start();
+    } catch {}
+  }
+  // Browsers only allow audio after a click or key press.
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, loadSamples, { once: true, capture: true });
+
   // A soft wooden "tock": a short burst of filtered noise (the slide and
   // contact) over a quiet low knock (the board), like a piece set down.
   let noiseBuf;
@@ -77,10 +119,10 @@
     select: () => tone(520, 0.09, 'triangle', 0.12, 1.7),
     deal: (i) => tone(700 + i * 90, 0.05, 'triangle', 0.08, 1.2, i * 0.09),
     play: () => tone(420, 0.16, 'sawtooth', 0.05, 0.45),
-    move: () => wood(0.45, 1),
+    move: () => sample('move', 0.75, () => wood(0.45, 1)),
     lowTime: () => { tone(880, 0.12, 'square', 0.07); tone(660, 0.16, 'square', 0.07, 1, 0.14); },
     tick: (urgent) => tone(urgent ? 1200 : 950, 0.05, 'square', urgent ? 0.08 : 0.05),
-    capture: () => { wood(0.6, 0.85); wood(0.35, 1.25, 0.035); },
+    capture: () => sample('capture', 0.9, () => { wood(0.6, 0.85); wood(0.35, 1.25, 0.035); }),
     honest: () => { tone(660, 0.12, 'triangle', 0.12); tone(990, 0.2, 'triangle', 0.12, 1, 0.1); },
     bluff: () => { tone(120, 0.35, 'sawtooth', 0.12, 0.6); tone(95, 0.35, 'square', 0.06, 0.6, 0.05); },
     err: () => tone(160, 0.12, 'square', 0.07, 0.8),

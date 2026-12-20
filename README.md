@@ -54,3 +54,5 @@ Any Node host works. It listens on `PORT`. On Railway, connect the repo and gene
 ## Credits
 
 Piece art: the cburnett set by Colin M.L. Burnett, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), via lichess's chessground. Code: MIT.
+
+Move and capture sounds: [Impact Sounds](https://kenney.nl/assets/impact-sounds) by Kenney, CC0 (public/sounds).
