@@ -249,10 +249,10 @@
         play.append(hand);
         keep.forEach((el) => play.insertBefore(el, hand));
       } else {
-        // Wide screens: the hand moves into the side panel under the status,
-        // so the board can use the full height of the window.
+        // Wide screens: status and buttons in the side panel, the hand along
+        // the bottom of the screen, peeking up under the board.
         keep.reverse().forEach((el) => side.prepend(el));
-        $('drawAsk').after(hand);
+        play.append(hand);
       }
       layoutHand();
     };

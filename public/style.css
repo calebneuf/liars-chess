@@ -110,11 +110,27 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
   gap: 16px; padding: 12px;
 }
 @media (min-width: 1000px) {
-  /* The hand sits in the side panel here, so the board only shares the
-     height with the header and the two name plates. */
-  :root { --bs: min(calc(100vw - 444px), calc(100svh - 190px), 1000px); --cw: 72px; }
-  #table { grid-template-columns: var(--bs) 400px; align-items: start; }
-  .side .handrow { margin: 0; }
+  /* The hand sits at the bottom of the screen, cards half tucked below
+     the edge (they rise on hover or when picked), so the board only gives
+     up a short strip of height to it. */
+  :root {
+    --cw: 84px;
+    --peek: calc(var(--ch) * .7 + 22px);
+    --bs: min(calc(100vw - 444px), calc(100svh - 172px - var(--peek)), 1000px);
+  }
+  #table { grid-template-columns: var(--bs) 400px; align-items: start; padding-bottom: 0; }
+  /* The row reaches 260px up over the board (clicks pass through) so cards
+     can rise into it, and clips everything below its bottom edge. */
+  .play .handrow {
+    box-sizing: border-box; height: calc(var(--peek) + 260px); margin: -260px 0 0; padding-top: 260px;
+    align-items: start; overflow: visible clip; pointer-events: none; position: relative; z-index: 4;
+  }
+  .play .handrow > * { pointer-events: auto; }
+  .play .handrow .hand { pointer-events: none; }
+  .play .handrow .card { pointer-events: auto; }
+  .play .handrow .slot, .play .handrow .deck { align-self: start; padding-bottom: 0; }
+  .play .handrow .card { top: 22px; bottom: auto; }
+  .play .handrow .card:hover, .play .handrow .card:focus-visible, .play .handrow .card.sel { --lift: calc(var(--ch) * .3 + 6px); }
 }
 .play { width: var(--bs); display: grid; gap: 6px; margin: 0 auto; }
 
@@ -225,7 +241,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .card {
   position: absolute; left: 50%; bottom: 6px; width: var(--cw); height: var(--ch);
   margin-left: calc(var(--cw) / -2);
-  transform: translate(var(--x, 0px), var(--y, 0px)) rotate(var(--r, 0deg));
+  transform: translate(var(--x, 0px), calc(var(--y, 0px) - var(--lift, 0px))) rotate(var(--r, 0deg));
   transition: transform .5s var(--spring);
   border: 0; padding: 0; background: none; color: inherit; touch-action: manipulation;
 }
