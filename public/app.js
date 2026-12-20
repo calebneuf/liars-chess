@@ -863,6 +863,13 @@
         el.dataset.id = c.id;
         el.dataset.type = okType(c.type);
         el.addEventListener('click', () => {
+          if (handEl.classList.contains('giveup')) {
+            handEl.classList.remove('giveup');
+            selCard = null;
+            sfx.select();
+            send({ t: 'giveup', cardId: c.id });
+            return;
+          }
           selCard = selCard === c.id ? null : c.id;
           sfx.select();
           layoutHand();
@@ -1461,10 +1468,7 @@
         const lv = S.lives ? S.lives[S.losing.by] : 0;
         main = mine ? 'You lose a life.' : 'They lose a life.';
         if (mine) {
-          const card = S.hand.find((c) => c.id === selCard);
-          sub = card
-            ? `Give up your ${NAMES[okType(card.type)]} card? It goes face-up and your hand shrinks to ${lv - 1} for good.`
-            : `Pick the card to give up. It goes face-up and your hand shrinks to ${lv - 1} for good.`;
+          sub = `Click a card in your hand to give it up. It goes face-up and your hand shrinks to ${lv - 1} for good.`;
           if (lv <= 1) warn = 'This is your last life: giving it up loses the game.';
         } else sub = 'They are picking a card to give up. It will be shown face-up.';
       } else if (stage === 'challenged') {
@@ -1544,9 +1548,19 @@
         if (stage === 'allin' && P.by !== me) btns = [['call', 'Call', 'red'], ['fold', 'Fold (−2)', 'grey']];
         if (stage === 'doubled' && P.by !== me) btns = [['call', 'Call', 'red'], ['backoff', 'Back off (−1)', 'grey']];
       }
-      if (playing && both && !S.result && S.losing && S.losing.by === me) {
-        const card = S.hand.find((c) => c.id === selCard);
-        btns = [['giveup', card ? `Give up ${NAMES[okType(card.type)]}` : 'Pick a card to give up', 'red', !card]];
+      const giving = !!(playing && both && !S.result && S.losing && S.losing.by === me && !peek);
+      handEl.classList.toggle('giveup', giving);
+      let note = $('giveupNote');
+      if (!note) {
+        note = document.createElement('div');
+        note.id = 'giveupNote';
+        note.className = 'giveupnote';
+        handEl.append(note);
+      }
+      note.hidden = !giving;
+      if (giving) {
+        const last = S.lives && S.lives[me] <= 1;
+        note.innerHTML = 'Give up a card' + (last ? '<small>Last life: this ends the game</small>' : '<small>Click the one to lose</small>');
       }
       const decide = $('decide');
       const key = btns ? btns.map((b) => b.join('|')).join() : '';

@@ -605,3 +605,19 @@ body.watching .minihand.open { display: none; }
 .lifemini { display: inline-block; width: 9px; height: 12px; border-radius: 2px; background: linear-gradient(135deg, #e0453a, #b8342e); border: 1px solid #fff; vertical-align: -1px; }
 .mv .tag.lifelost { gap: 3px; }
 .mv .tag.lifelost .chip { width: 14px; height: 18px; }
+
+/* Lives mode: losing a life, pick a card from the hand */
+.giveupnote {
+  position: absolute; left: 50%; bottom: calc(var(--peek, var(--ch)) + 18px); transform: translateX(-50%);
+  z-index: 30; pointer-events: none; white-space: nowrap; text-align: center;
+  font-weight: 900; font-size: clamp(22px, 3.2vw, 36px); line-height: 1.05; color: #fff;
+  background: var(--red); padding: 8px 22px 9px; border-radius: 12px; box-shadow: 0 4px 0 var(--redD), 0 10px 30px #0008;
+  animation: giveupPop .35s var(--spring) both;
+}
+.giveupnote small { display: block; font-size: .42em; font-weight: 800; opacity: .9; margin-top: 3px; }
+.giveupnote[hidden] { display: none; }
+.hand.giveup .card { cursor: pointer; }
+.hand.giveup .card .face { outline: 3px solid var(--red); outline-offset: -1px; animation: giveupGlow 1s ease-in-out infinite alternate; }
+@keyframes giveupGlow { from { box-shadow: 0 0 0 0 #e0453a00, 0 0 8px #e0453a80; } to { box-shadow: 0 0 0 4px #e0453a55, 0 0 22px #e0453a; } }
+@keyframes giveupPop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hand.giveup .card .face, .giveupnote { animation: none; } }
