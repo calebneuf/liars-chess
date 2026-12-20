@@ -1049,7 +1049,46 @@
       placePieces(anims, null);
       paintSquares();
       drawAnnot(f);
+      renderRvHands(f);
       if (animate && f.kind === 'take' && prev) explodePiece(f.square, f.piece, f.color);
+    }
+
+    // The hands both players held at this point of the game: the opponent's
+    // above the board, yours below. On a move, the mover's hand is shown as
+    // it was when they chose, with the card they played lifted.
+    function renderRvHands(f) {
+      const topC = me === 'b' ? 'w' : 'b';
+      let bottom = $('rvBottom');
+      if (!bottom) {
+        bottom = document.createElement('div');
+        bottom.className = 'rvhand';
+        bottom.id = 'rvBottom';
+      }
+      document.querySelector('.handrow').after(bottom);
+      const e = f && f.entry != null ? S.log[f.entry] : null;
+      for (const [el, c] of [[$('rvTop'), topC], [bottom, other(topC)]]) {
+        el.innerHTML = '';
+        el.hidden = !(f && f.hands);
+        if (el.hidden) continue;
+        const mover = f.kind === 'move' && e && e.color === c;
+        const lab = document.createElement('div');
+        lab.className = 'rvlab';
+        lab.textContent = (c === me ? 'Your hand' : COLOR(c) + "'s hand") + (mover ? ' (choosing this move)' : '');
+        const row = document.createElement('div');
+        row.className = 'rvcards';
+        (f.hands[c] || []).forEach((t, i) => {
+          const card = document.createElement('div');
+          card.className = 'rvc';
+          card.innerHTML = faceHTML(t, c);
+          if (mover && i === f.played) {
+            const lie = t !== 'w' && t !== e.piece;
+            card.classList.add('played', lie ? 'lie' : 'true');
+            card.title = lie ? 'Played this card: a lie' : 'Played this card: honest';
+          }
+          row.append(card);
+        });
+        el.append(lab, row);
+      }
     }
 
     function goFrame(i) {
@@ -1057,6 +1096,7 @@
       i = Math.max(0, Math.min(S.history.length - 1, i));
       const step = rv != null && i === rv + 1;
       rv = i;
+      document.body.classList.add('reviewing');
       showFrame(i, step);
       if (step && S.history[i].kind === 'move') sfx.move();
       renderMoves();
@@ -1263,8 +1303,10 @@
       skipAnim = null;
       if (!S.result || !S.history) rv = null;
       else if (rv == null && !prevResult && ev) rv = S.history.length - 1;
+      document.body.classList.toggle('reviewing', rv != null);
       if (rv != null) showFrame(rv, false);
       else {
+        renderRvHands(null);
         placePieces(anims, fadeSq);
         paintSquares();
         const watching = S.openSpec && me !== 'w' && me !== 'b';

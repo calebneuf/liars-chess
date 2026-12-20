@@ -85,6 +85,12 @@ class Game {
     this.countPosition();
     this.fill('w', WHITE_START);
     this.fill('b', HAND);
+    this.frames[0].hands = this.handTypes();
+  }
+
+  // Both hands as card types, for the review.
+  handTypes() {
+    return { w: this.hands.w.map((c) => c.type), b: this.hands.b.map((c) => c.type) };
   }
 
   // ----- cards -----
@@ -272,6 +278,8 @@ class Game {
     } catch {
       throw new Error('Illegal move.');
     }
+    // The review shows the hand the mover chose from, and which card went.
+    const heldBefore = this.handTypes();
     const [card] = this.hands[color].splice(idx, 1);
     const entry = {
       color,
@@ -284,7 +292,7 @@ class Game {
       audited: false,
     };
     this.log.push(entry);
-    this.frames.push({ kind: 'move', fen: this.chess.fen(), from: move.from, to: move.to, entry: this.log.length - 1 });
+    this.frames.push({ kind: 'move', fen: this.chess.fen(), from: move.from, to: move.to, entry: this.log.length - 1, hands: heldBefore, played: idx });
     const { drew, audit } = this.fill(color);
     this.pending = { by: color, card, move, wasInCheck, entry, stage: 'open' };
     this.lastMove = { from: move.from, to: move.to };
@@ -400,7 +408,7 @@ class Game {
     parts[3] = '-';
     this.chess.load(parts.join(' '));
     this.picking = null;
-    this.frames.push({ kind: 'take', fen: this.chess.fen(), square, piece: piece.type, color: k.from, by: color, entry: k.entry ? this.log.indexOf(k.entry) : null });
+    this.frames.push({ kind: 'take', fen: this.chess.fen(), square, piece: piece.type, color: k.from, by: color, entry: k.entry ? this.log.indexOf(k.entry) : null, hands: this.handTypes() });
     if (k.entry) k.entry.took = { square, piece: piece.type, from: k.from };
     this.checkEnd(this.countPosition());
     this.bump({ type: 'take', by: color, square, piece: piece.type, from: k.from });
@@ -473,14 +481,17 @@ class Game {
     if (doubter === 'w') f[5] = String(Number(f[5]) + 1);
     this.chess.load(f.join(' '));
     this.lastMove = null;
-    this.frames.push({ kind: 'undo', fen: this.chess.fen(), from: p.move.from, to: p.move.to, entry: this.log.indexOf(p.entry) });
+    const undo = { kind: 'undo', fen: this.chess.fen(), from: p.move.from, to: p.move.to, entry: this.log.indexOf(p.entry) };
+    this.frames.push(undo);
     if (allin) {
+      undo.hands = this.handTypes();
       this.checkEnd(this.countPosition());
       const lost = this.startPick(doubter, p.by, p.entry);
       this.bump({ ...base, lost: lost || [] });
       return;
     }
     const lost = this.loseCards(p.by, LIAR_LOSES * mult);
+    undo.hands = this.handTypes(); // after the liar's penalty
     this.checkEnd(this.countPosition());
     this.bump({ ...base, lost: lost.map((c) => c.id) });
   }

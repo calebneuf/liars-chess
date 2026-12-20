@@ -450,6 +450,9 @@ test('the review history records moves, undone bluffs and taken pieces, after th
   assert.strictEqual(h[3].square, 'a1');
   assert.strictEqual(g.view('w').log[h[1].entry].status, 'caught');
   assert.strictEqual(g.view('w').log[h[1].entry].card, 'q');
+  assert.strictEqual(h[0].hands.w.length, 4, 'start: White holds 4');
+  assert.strictEqual(h[1].hands.w[h[1].played], 'q', 'move: the hand before, and which card was played');
+  assert.ok(Array.isArray(h[2].hands.b));
 });
 
 test('a game survives a save and load mid-doubt', () => {

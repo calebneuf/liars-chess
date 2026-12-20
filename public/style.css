@@ -471,3 +471,21 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .minihand.open .chip { font-size: 11px; min-width: 18px; height: 20px; }
 .rvbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rvbtns .btn { min-height: 40px; text-decoration: none; display: grid; place-items: center; }
+
+/* ---------- review: the hands each side held ---------- */
+.rvhand { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; min-height: 0; }
+.rvhand[hidden] { display: none; }
+.rvlab { font-size: 12px; font-weight: 900; color: var(--muted); width: 74px; line-height: 1.2; }
+.rvcards { display: flex; gap: 6px; align-items: flex-end; height: var(--rvh); }
+.rvc { --cw: var(--rvw); position: relative; width: var(--rvw); height: calc(var(--rvw) * 1.4); border-radius: 7px; transition: transform .3s var(--spring); }
+.rvc .face { border-radius: 7px; }
+.rvc.played { transform: translateY(-8px); }
+.rvc.played.true .face { box-shadow: 0 0 0 3px var(--green), 0 6px 14px #0008; }
+.rvc.played.lie .face { box-shadow: 0 0 0 3px #a55cf0, 0 6px 14px #0008; }
+.rvc.played.lie::after { content: "🤥"; position: absolute; right: -8px; top: -10px; font-size: 18px; }
+body { --rvw: 54px; --rvh: calc(var(--rvw) * 1.4 + 8px); }
+body.reviewing .play .handrow { display: none; }
+@media (min-width: 1000px) {
+  /* The board gives up room for two hand rows while reviewing. */
+  body.reviewing { --bs: min(calc(100vw - 444px), calc(100svh - 196px - 2 * var(--rvh)), 1000px); }
+}
