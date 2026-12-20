@@ -872,9 +872,24 @@
       const p = players[color];
       const mine = color === me;
       const name = p ? (p.name || (mine ? 'You' : color === 'w' ? 'White' : 'Black')) : 'Waiting for player…';
-      el.innerHTML = `<div class="avatar ${color} pc-${color}k"></div><div class="pinfo"><div class="pname"><span class="dot"></span><span class="nm"></span></div><div class="caps"></div></div><div class="minihand"></div>${S.clock ? `<div class="clk" data-c="${color}" role="timer" aria-label="${color === 'w' ? 'White' : 'Black'} clock"></div>` : ''}`;
+      el.innerHTML = `<div class="avatar ${color} pc-${color}k"></div><div class="pinfo"><div class="pname"><span class="dot"></span><span class="nm"></span><span class="tokens"></span></div><div class="caps"></div></div><div class="minihand"></div>${S.clock ? `<div class="clk" data-c="${color}" role="timer" aria-label="${color === 'w' ? 'White' : 'Black'} clock"></div>` : ''}`;
       el.querySelector('.nm').textContent = name + (mine && p && p.name ? ' (you)' : '');
       el.querySelector('.dot').classList.toggle('on', !!(p && p.online));
+      // Doubts in reserve (shields) and whether All in is ready (flame).
+      if (S.doubts) {
+        const R = S.rules || { doubtsMax: 3, doubtRecharge: 5, allInRecharge: 10 };
+        const left = S.doubts[color];
+        const next = R.doubtRecharge - ((S.doubtCharge && S.doubtCharge[color]) || 0);
+        const wait = S.allInWait ? S.allInWait[color] : 0;
+        const who = mine ? 'You have' : (color === 'w' ? 'White has' : 'Black has');
+        const tk = el.querySelector('.tokens');
+        let h = `<span class="tk doubts" title="${who} ${left} of ${R.doubtsMax} doubts${left < R.doubtsMax ? `. Next one back in ${next} move${next > 1 ? 's' : ''}` : ''}">`;
+        for (let i = 0; i < R.doubtsMax; i++) h += `<span class="sh${i < left ? ' on' : ''}">${ico('shield')}</span>`;
+        if (left < R.doubtsMax) h += `<small>+1 in ${next}</small>`;
+        h += '</span>';
+        h += `<span class="tk allin${wait ? '' : ' on'}" title="${wait ? `All in recharging: ${wait} more move${wait > 1 ? 's' : ''}` : 'All in ready'}">${ico('flame')}${wait ? `<small>${wait}</small>` : ''}</span>`;
+        tk.innerHTML = h;
+      }
       el.classList.toggle('turn', !S.result && (S.actor || S.turn) === color && !!players.w && !!players.b);
       // pieces this colour has taken
       const cnt = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
