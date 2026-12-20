@@ -554,4 +554,88 @@ test('open spectators see every card live, players and normal spectators do not'
   assert.strictEqual(Game.fromJSON(JSON.parse(JSON.stringify(g))).openSpec, true);
 });
 
+// ----- lives mode -----
+
+test('lives mode: 6 lives, hands of 6 (White starts with 5)', () => {
+  const g = new Game({ mode: 'lives' });
+  assert.strictEqual(g.view('w').mode, 'lives');
+  assert.deepStrictEqual(g.view('w').lives, { w: 6, b: 6 });
+  assert.strictEqual(g.hands.w.length, 5);
+  assert.strictEqual(g.hands.b.length, 6);
+  g.play('w', g.hands.w[0].id, 'e2', 'e4');
+  assert.strictEqual(g.hands.w.length, 6, 'draws back up to 6');
+  assert.strictEqual(new Game().view('w').lives, null, 'classic has no lives');
+});
+
+test('lives mode: a caught lie flips at once, is undone, and the liar gives up a card of their choice', () => {
+  const g = new Game({ mode: 'lives' });
+  g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // a lie
+  g.doubt('b');
+  assert.strictEqual(g.pending, null, 'no double or all in step');
+  assert.strictEqual(g.chess.get('e2').type, 'p', 'move undone');
+  assert.strictEqual(g.chess.turn(), 'b', 'liar loses the turn');
+  assert.deepStrictEqual(g.view('b').losing, { by: 'w' });
+  assert.strictEqual(g.view('b').legal.length, 0, 'Black waits while White picks');
+  assert.throws(() => g.play('b', g.hands.b[0].id, 'e7', 'e5'), /given up/);
+  const pick = g.hands.w.find((c) => c.type !== 'q');
+  g.giveUp('w', pick.id);
+  assert.strictEqual(g.lives.w, 5);
+  assert.deepStrictEqual(g.view('b').lost.w, [pick.type], 'face-up for everyone');
+  assert.ok(!g.hands.w.some((c) => c.id === pick.id));
+  assert.strictEqual(g.view('b').log[0].lost.card, pick.type);
+  g.play('b', g.hands.b[0].id, 'e7', 'e5');
+  assert.strictEqual(g.hands.b.length, 6);
+});
+
+test('lives mode: a wrong doubt costs the doubter a life, and doubts are unlimited', () => {
+  const g = new Game({ mode: 'lives' });
+  for (let i = 0; i < 4; i++) {
+    const [f, t] = i % 2 ? ['g8', 'f6'] : ['f6', 'g8'];
+    const [wf, wt] = i % 2 ? ['f3', 'g1'] : ['g1', 'f3'];
+    g.play('w', give(g, 'w', 'n'), wf, wt); // honest
+    g.doubt('b');
+    g.giveUp('b', g.hands.b[0].id);
+    g.play('b', give(g, 'b', 'n'), i % 2 ? 'f6' : 'g8', i % 2 ? 'g8' : 'f6');
+  }
+  assert.strictEqual(g.lives.b, 2);
+  assert.strictEqual(g.lost.b.length, 4);
+});
+
+test('lives mode: at 0 lives you lose', () => {
+  const g = new Game({ mode: 'lives' });
+  g.lives.w = 1;
+  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
+  g.doubt('b');
+  g.giveUp('w', g.hands.w[0].id);
+  assert.strictEqual(g.result.winner, 'b');
+  assert.strictEqual(g.result.reason, 'Out of lives');
+});
+
+test('lives mode: a given-up card never comes back at a reshuffle', () => {
+  const g = new Game({ mode: 'lives' });
+  g.lost.w = ['n'];
+  g.hands.w = [];
+  g.decks.w.discard = Object.entries(DECK).flatMap(([type, n]) => Array.from({ length: n }, (_, i) => ({ card: { id: 900000 + i + type.charCodeAt(0) * 100, type }, entry: null })));
+  g.decks.w.discard = g.decks.w.discard.filter((x, i, a) => !(x.card.type === 'n' && a.findIndex((y) => y.card.type === 'n') === i));
+  g.decks.w.draw = [];
+  g.reshuffle('w');
+  assert.strictEqual(g.decks.w.draw.filter((c) => c.type === 'n').length, 1, 'still one knight card');
+  assert.strictEqual(g.decks.w.limits.n, 1);
+});
+
+test('lives mode: clocks stop while a card is being given up, and it saves and loads', () => {
+  let now = 0;
+  const g = new Game({ mode: 'lives', time: { base: 60000, inc: 0 }, now: () => now });
+  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
+  now += 1000;
+  g.doubt('b');
+  assert.strictEqual(g.running, null);
+  const h = Game.fromJSON(JSON.parse(JSON.stringify(g)), { now: () => now });
+  assert.strictEqual(h.mode, 'lives');
+  assert.deepStrictEqual(h.losing.by, 'w');
+  h.giveUp('w', h.hands.w[0].id);
+  assert.strictEqual(h.lives.w, 5);
+  assert.strictEqual(h.running, 'b');
+});
+
 console.log(`\n${passed} passed`);

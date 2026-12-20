@@ -304,6 +304,7 @@
     loadGames();
     setInterval(() => { if (!document.hidden) loadGames(); }, 5000);
     if (store.get('oc-spec') === 'open') $('newForm').querySelector('input[name=spec][value=open]').checked = true;
+    if (store.get('oc-mode') === 'lives') $('newForm').querySelector('input[name=mode][value=lives]').checked = true;
     $('newForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.submitter || $('newForm').querySelector('button');
@@ -316,11 +317,13 @@
         store.set('oc-listed', $('listed').checked ? '1' : '0');
         const spec = $('newForm').querySelector('input[name=spec]:checked').value;
         store.set('oc-spec', spec);
+        const mode = $('newForm').querySelector('input[name=mode]:checked').value;
+        store.set('oc-mode', mode);
         const [base, inc] = v.split('|').map(Number);
         const r = await fetch('/api/new', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec, listed: $('listed').checked }),
+          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec, listed: $('listed').checked, mode }),
         });
         const { id } = await r.json();
         location.href = '/g/' + encodeURIComponent(id);
@@ -351,7 +354,7 @@
       : '<span class="gp seat">Open seat</span>';
     box.innerHTML = games.map((g) => {
       const tc = g.time ? tcLabel(g.time.base, g.time.inc) : 'No clock';
-      const tags = [tc, g.hard ? 'Hard' : '', g.openSpec ? 'All cards' : ''].filter(Boolean).map((t) => `<span class="gtag">${esc(t)}</span>`).join('');
+      const tags = [g.mode === 'lives' ? 'Lives' : '', tc, g.hard ? 'Hard' : '', g.openSpec ? 'All cards' : ''].filter(Boolean).map((t) => `<span class="gtag">${esc(t)}</span>`).join('');
       const state = g.status === 'open' ? 'Waiting for a player'
         : g.status === 'live' ? `Move ${Math.ceil(g.moves / 2) || 1}` + (g.watching ? ` · ${g.watching} watching` : '')
         : (g.result.winner ? (g.result.winner === 'w' ? 'White' : 'Black') + ' won' : 'Draw') + (g.result.reason ? ', ' + esc(g.result.reason) : '');
@@ -845,7 +848,7 @@
           const from = el.querySelector('.face').getBoundingClientRect();
           el.remove();
           flyCard(from, slotEl.getBoundingClientRect(), faceHTML(el.dataset.type, me), () => renderSlot());
-        } else if (ev && ((ev.lost && ev.lost.includes(id)) || false)) {
+        } else if (ev && ((ev.lost && ev.lost.includes(id)) || (ev.type === 'giveup' && ev.cardId === id))) {
           burn(el);
         } else {
           el.remove();
@@ -923,6 +926,8 @@
         { duration: 750, easing: 'ease-out', delay: 500 }
       );
       a.onfinish = () => el.remove();
+      // If the animation stalls (a background tab), still take the card away.
+      setTimeout(() => el.remove(), 1500);
     }
 
     // ----- the table slot (card in play) -----
@@ -968,7 +973,16 @@
       el.querySelector('.nm').textContent = name + (mine && p && p.name ? ' (you)' : '');
       el.querySelector('.dot').classList.toggle('on', !!(p && p.online));
       // Doubts in reserve (shields) and whether All in is ready (flame).
-      if (S.doubts) {
+      if (S.lives) {
+        const n = S.lives[color];
+        const lost = (S.lost && S.lost[color]) || [];
+        const who = mine ? 'You have' : (color === 'w' ? 'White has' : 'Black has');
+        let h = `<span class="tk lives" title="${who} ${n} of ${S.maxLives} lives">`;
+        for (let i = 0; i < S.maxLives; i++) h += `<span class="life${i < n ? ' on' : ''}"></span>`;
+        h += '</span>';
+        if (lost.length) h += `<span class="tk gone" title="Given up: ${lost.map((t) => NAMES[okType(t)]).join(', ')}">${lost.map((t) => `<span class="chip t-${okType(t)}">${chipFace(okType(t))}</span>`).join('')}</span>`;
+        el.querySelector('.tokens').innerHTML = h;
+      } else if (S.doubts) {
         const R = S.rules || { doubtsMax: 3, doubtRecharge: 5, allInRecharge: 10 };
         const left = S.doubts[color];
         const next = R.doubtRecharge - ((S.doubtCharge && S.doubtCharge[color]) || 0);
@@ -1162,6 +1176,15 @@
           const t = okType(e.took.piece);
           tag('skull', 'took', (e.took.from === 'w' ? 'White' : 'Black') + ' lost a ' + NAMES[t].toLowerCase() + ' on ' + e.took.square, `<i class="pc-${e.took.from}${t}"></i>`);
         }
+        if (e.lost) {
+          const who = e.lost.color === 'w' ? 'White' : 'Black';
+          const t = e.lost.card ? okType(e.lost.card) : null;
+          const x = document.createElement('span');
+          x.className = 'tag took lifelost';
+          x.title = who + ' lost a life' + (t ? ' and gave up a ' + NAMES[t].toLowerCase() + ' card' : '');
+          x.innerHTML = '<span class="lifemini"></span>' + (t ? `<span class="chip t-${t}">${chipFace(t)}</span>` : '');
+          mv.append(x);
+        }
         cell.append(mv);
       }
       const cur = box.querySelector('.mv.cur');
@@ -1212,7 +1235,8 @@
         honest: ' It was doubted and survived.',
         accepted: j && j.k === 'lie' ? (e.audited ? ' Nobody doubted it; it showed up at the reshuffle.' : ' Nobody doubted it.') : '',
       }[e.status] || '';
-      return t + how + (e.allin && e.status !== 'folded' ? ' (all in)' : e.doubled ? ' (doubled)' : '');
+      const life = e.lost ? ` ${COLOR(e.lost.color)} lost a life${e.lost.card ? ' and gave up a ' + NAMES[okType(e.lost.card)].toLowerCase() + ' card' : ''}.` : '';
+      return t + how + (e.allin && e.status !== 'folded' ? ' (all in)' : e.doubled ? ' (doubled)' : '') + life;
     }
 
     // Arrow and badge layer on the board.
@@ -1432,6 +1456,17 @@
       } else if (!both) {
         main = 'Waiting for your friend to join.';
         sub = 'Send them the link.';
+      } else if (S.losing) {
+        const mine = S.losing.by === me;
+        const lv = S.lives ? S.lives[S.losing.by] : 0;
+        main = mine ? 'You lose a life.' : 'They lose a life.';
+        if (mine) {
+          const card = S.hand.find((c) => c.id === selCard);
+          sub = card
+            ? `Give up your ${NAMES[okType(card.type)]} card? It goes face-up and your hand shrinks to ${lv - 1} for good.`
+            : `Pick the card to give up. It goes face-up and your hand shrinks to ${lv - 1} for good.`;
+          if (lv <= 1) warn = 'This is your last life: giving it up loses the game.';
+        } else sub = 'They are picking a card to give up. It will be shown face-up.';
       } else if (stage === 'challenged') {
         if (P.by === me) {
           main = 'They doubt your card!';
@@ -1475,7 +1510,9 @@
           else if (card.type !== pos[selSq].type) {
             warn = S.check
               ? `Bluff out of check: ${NAMES[okType(card.type)]} card on a ${what}. If caught, you lose the game.`
-              : `Bluff: ${NAMES[okType(card.type)]} card on a ${what}. If caught, the move is undone and you lose 2 cards (4 if doubled).`;
+              : S.lives
+                ? `Bluff: ${NAMES[okType(card.type)]} card on a ${what}. If caught, the move is undone and you lose a life.`
+                : `Bluff: ${NAMES[okType(card.type)]} card on a ${what}. If caught, the move is undone and you lose 2 cards (4 if doubled).`;
           } else sub = `Honest: ${NAMES[okType(card.type)]} card.`;
         }
       } else {
@@ -1499,13 +1536,17 @@
       if (playing && both && !S.result && P) {
         // No Accept button: just play your move. It only appears when you have no move to play.
         const left = S.doubts ? S.doubts[me] : 3;
-        const doubtBtn = left > 0 ? ['doubt', `Doubt it · ${left} left`, 'red'] : ['doubt', 'No doubts left', 'red', true];
+        const doubtBtn = S.lives ? ['doubt', 'Doubt it', 'red'] : left > 0 ? ['doubt', `Doubt it · ${left} left`, 'red'] : ['doubt', 'No doubts left', 'red', true];
         if (stage === 'open' && P.by !== me) btns = S.legal.length ? [doubtBtn] : [doubtBtn, ['accept', 'Accept', '']];
         const wait = S.allInWait ? S.allInWait[me] : 0;
         const allinBtn = wait > 0 ? ['allin', `All in · ${wait} move${wait > 1 ? 's' : ''}`, 'red', true] : ['allin', 'All in', 'red'];
         if (stage === 'challenged' && P.by === me) btns = [allinBtn, ['double', 'Double ×2', 'gold'], ['reveal', 'Flip it', 'grey']];
         if (stage === 'allin' && P.by !== me) btns = [['call', 'Call', 'red'], ['fold', 'Fold (−2)', 'grey']];
         if (stage === 'doubled' && P.by !== me) btns = [['call', 'Call', 'red'], ['backoff', 'Back off (−1)', 'grey']];
+      }
+      if (playing && both && !S.result && S.losing && S.losing.by === me) {
+        const card = S.hand.find((c) => c.id === selCard);
+        btns = [['giveup', card ? `Give up ${NAMES[okType(card.type)]}` : 'Pick a card to give up', 'red', !card]];
       }
       const decide = $('decide');
       const key = btns ? btns.map((b) => b.join('|')).join() : '';
@@ -1624,7 +1665,7 @@
       plate($('mePlate'), other(top));
       clockAt = performance.now();
       paintClocks();
-      $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.hard ? ' · Hard mode' : '') + (S.openSpec ? ' · Spectators see all cards' : '');
+      $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.lives ? ' · Lives mode' : '') + (S.hard ? ' · Hard mode' : '') + (S.openSpec ? ' · Spectators see all cards' : '');
       $('invite').querySelector('p').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + '. The game starts when they open it.';
       renderMoves();
       renderReview();
@@ -1646,11 +1687,19 @@
             restart($('boardwrap'), 'shake');
           }
         }, 450);
-        if (ev.allin) {
+        if (ev.lives) {
+          const iLose = ev.loser === me;
+          if (!S.result) toast(iLose ? (ev.honest ? 'Their card was honest. Give up a card.' : 'Caught! Your move is undone. Give up a card.') : (ev.honest ? 'You were honest. They give up a card.' : 'Caught them! Move undone, they give up a card.'));
+        } else if (ev.allin) {
           const iWon = ev.honest ? ev.by !== me : ev.by === me;
           if (!S.result) toast(iWon ? 'You won the all in! Pick a piece to take.' : 'You lost the all in. They pick one of your pieces.');
         } else if (ev.by === me) toast(ev.honest ? `Their card was honest. You lose ${doubterLoses}.` : `Caught them! Move undone, they lose ${liarLoses} cards.`);
         else toast(ev.honest ? `You were honest. They lose ${doubterLoses}.` : `Caught! Your move is undone and you lose ${liarLoses} cards.`);
+      }
+      if (ev && ev.type === 'giveup') {
+        sfx.capture();
+        const who = ev.by === me ? 'You' : ev.by === 'w' ? 'White' : 'Black';
+        if (ev.card) toast(`${who} gave up a ${NAMES[okType(ev.card)]} card. ${ev.lives} li${ev.lives === 1 ? 'fe' : 'ves'} left.`);
       }
       if (ev && ev.type === 'challenge') {
         sfx.select();
@@ -1703,7 +1752,12 @@
     // ----- buttons -----
     $('decide').addEventListener('click', (e) => {
       const t = e.target.closest('button')?.dataset.t;
-      if (t) {
+      if (t === 'giveup') {
+        if (selCard == null) return toast('Pick the card to give up first.');
+        sfx.select();
+        send({ t, cardId: selCard });
+        selCard = null;
+      } else if (t) {
         sfx.select();
         send({ t });
       }

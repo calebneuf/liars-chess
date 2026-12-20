@@ -22,6 +22,8 @@ Two-player online chess where every move is played with a face-down card, and an
 
 **Spectators.** Anyone else who opens the link watches. When you make a game, pick **Normal** (they see what a player sees, cards face-down) or **All cards** (they see both hands, the card on the table and every lie as it happens). All cards trusts the players: someone could open the link in a second browser to peek.
 
+**Lives mode.** Pick Classic or Lives when you make a game. In Lives you start with 6 lives, and your hand size is your lives. A doubt flips the card at once: no double, no all in, no limit on doubts. Whoever was wrong (a caught liar, or a doubter of an honest card) loses a life: they pick a card to give up, it goes face-up, and their hand is one smaller for good. Lives never come back. At 0 lives you lose. A caught lie is still undone and the liar loses the turn, and a bluff out of check that gets caught still loses the game.
+
 **Lobby.** No accounts: pick a guest name. Games made with "Show in the lobby" (on by default) appear in the Games list on the home page, where anyone can join the open seat or watch a live game. Untick it to play only by link.
 
 **Look back.** During a game, press ← → (or click a move) to see earlier positions. Press → to the end or click the board to come back.

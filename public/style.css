@@ -595,3 +595,13 @@ body.watching .minihand.open { display: none; }
 /* Card chips show the piece, not a letter */
 .chip i { display: block; width: 92%; height: 92%; background-size: contain; background-repeat: no-repeat; background-position: center; filter: drop-shadow(0 1px 0 #0006); }
 .crn i { display: block; width: 1.25em; height: 1.25em; background-size: contain; background-repeat: no-repeat; background-position: center; }
+
+/* Lives mode */
+.tk.lives { gap: 2px; }
+.life { width: 11px; height: 15px; border-radius: 2px; background: #3a3835; border: 1.5px solid #55534f; display: inline-block; }
+.life.on { background: linear-gradient(135deg, #e0453a, #b8342e); border-color: #ffffffcc; box-shadow: 0 1px 0 #0006; }
+.tk.gone { gap: 2px; opacity: .9; }
+.tk.gone .chip { width: 15px; height: 19px; }
+.lifemini { display: inline-block; width: 9px; height: 12px; border-radius: 2px; background: linear-gradient(135deg, #e0453a, #b8342e); border: 1px solid #fff; vertical-align: -1px; }
+.mv .tag.lifelost { gap: 3px; }
+.mv .tag.lifelost .chip { width: 14px; height: 18px; }

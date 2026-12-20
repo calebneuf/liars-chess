@@ -27,6 +27,11 @@
           <legend>Time</legend>
         </fieldset>
         <fieldset class="specpick">
+          <legend>Mode</legend>
+          <label><input type="radio" name="mode" value="classic" checked> <span><b>Classic</b> Doubts, double and all in. Lost cards come back when you draw.</span></label>
+          <label><input type="radio" name="mode" value="lives"> <span><b>Lives</b> 6 lives. A doubt flips the card. Whoever was wrong gives up a card for good. Out of cards, you lose.</span></label>
+        </fieldset>
+        <fieldset class="specpick">
           <legend>Spectators</legend>
           <label><input type="radio" name="spec" value="normal" checked> <span><b>Normal</b> They watch the game like a player: cards stay face-down.</span></label>
           <label><input type="radio" name="spec" value="open"> <span><b>All cards</b> They see both hands, every card and every lie live.</span></label>
@@ -120,6 +125,7 @@
     <li><b>Out of check.</b> If you bluff your way out of check and get caught, your king falls and you lose.</li>
     <li><b>Clock.</b> With a time control, the player to move is on the clock, including while deciding to doubt. Once a card is doubted, the clocks stop until it is settled: flipping, doubling, going all in, calling, folding and picking a piece are free. Your clock beeps at 20 seconds and ticks under 10. The increment is added after each card you play. Run out and you lose, unless your opponent cannot mate: then it is a draw.</li>
     <li><b>Everything else is chess.</b> Checkmate, stalemate, castling, en passant, promotion, threefold repetition and the 50-move rule all apply. There is no accept button: if you don't doubt, just play your move.</li>
+    <li class="livesrule"><b>Lives mode</b> <span class="lifemini"></span>. A simpler way to play, chosen when you make a game. You start with 6 lives, and your hand size is your lives. A doubt flips the card at once: no double, no all in, no limit on doubts. Whoever was wrong (the liar <i data-ico="x" class="bad"></i>, or a doubter of an honest card <i data-ico="shield-check" class="good"></i>) loses a life: they pick a card to give up, it goes face-up for everyone to see, and their hand is one smaller for good. At 0 lives you lose.</li>
     <li><b>Look back.</b> During a game, press <kbd>←</kbd> <kbd>→</kbd> or click a move to see earlier positions. Press <kbd>→</kbd> to the end or click the board to come back.</li>
     <li><b>Marks.</b> Right-click a square to highlight it, right-drag for an arrow (Shift green, Ctrl red, Alt blue). Left-click clears them. Only you see them.</li>
   </ol>
