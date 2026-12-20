@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Liar's Chess: chess with a bluff</title>
-<meta name="description" content="Online two-player chess where every move is played with a face-down card, and any card can be a lie. Doubt your friend's card or make your move.">
+<meta name="description" content="Free two-player chess where every move is played with a face-down card, and any card can be a lie. Doubt your friend's card, or bluff your way to checkmate. No account needed.">
+<link rel="canonical" href="https://liarschess.com/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#262421">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Liar's Chess">
+<meta property="og:title" content="Liar's Chess: chess with a bluff">
+<meta property="og:description" content="Every move is a face-down card, and any card can be a lie. Get caught bluffing or doubt an honest card and you lose a life. Free, no account.">
+<meta property="og:url" content="https://liarschess.com/">
+<meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
@@ -21,7 +30,7 @@
   <section class="hero">
     <div class="pitch">
       <h1>Chess where every move is a card, and any card can be a lie.</h1>
-      <p class="lead">Play a card face-down, then move. Your friend can flip it. Whoever is wrong loses a life: get caught bluffing, or doubt an honest card. Run out of lives and you lose.</p>
+      <p class="lead">Play a card face-down, then move. Your friend can flip it. Whoever is wrong loses a life. Free, two players, no account.</p>
       <form id="newForm" class="newgame">
         <fieldset class="tcpick" id="tcpick">
           <legend>Time</legend>
@@ -41,12 +50,34 @@
     </div>
     <div class="showcase" aria-hidden="true" id="showcase"></div>
   </section>
+  <section class="how" aria-labelledby="howTitle">
+    <h2 id="howTitle">How it works</h2>
+    <ol class="howsteps">
+      <li><span class="hownum">1</span><div class="howart" data-how="card"></div><b>Play a card, then move</b><span>Every move goes with a card from your hand, face-down. It doesn't have to match the piece you moved.</span></li>
+      <li><span class="hownum">2</span><div class="howart" data-how="doubt"></div><b>Doubt it, or play on</b><span>Think they lied? Doubt it and the card flips. A lie gets the move undone. Otherwise, just make your move.</span></li>
+      <li><span class="hownum">3</span><div class="howart" data-how="lives"></div><b>Wrong loses a life</b><span>Caught lying, or doubted an honest card: give up a card for good. You have 6. Lose them all, or get mated, and you lose.</span></li>
+    </ol>
+  </section>
+  <aside class="adslot inline" id="adInline" hidden aria-label="Advertisement"></aside>
   <section class="games" id="games" aria-labelledby="gamesTitle">
     <div class="gameshead"><h2 id="gamesTitle">Games</h2><small id="gamesNote">No account needed. Your guest name is used when you join.</small></div>
     <div class="gamelist" id="gameList"><p class="empty">Loading games…</p></div>
   </section>
-  <section class="rules" id="rulesLobby"></section>
+  <section class="rules">
+    <details class="rulesfold">
+      <summary><h2>Full rules</h2><span>Decks, claims, reshuffles, clocks and the rest</span></summary>
+      <div id="rulesLobby"></div>
+    </details>
+  </section>
+  <footer class="foot">
+    <span>Liar's Chess · free, no accounts</span>
+    <a href="https://github.com/calebneuf/liars-chess" rel="noopener">Source on GitHub</a>
+    <span class="credits">Pieces: cburnett (CC BY-SA 3.0) · Sounds: Kenney (CC0) · Icons: Lucide</span>
+  </footer>
 </main>
+
+<aside class="adrail left" id="adLeft" hidden aria-label="Advertisement"></aside>
+<aside class="adrail right" id="adRight" hidden aria-label="Advertisement"></aside>
 
 <main id="table" hidden>
   <section class="play">

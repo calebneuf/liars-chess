@@ -52,6 +52,23 @@ app.use(express.json({ limit: '1kb' }));
 app.get('/g/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/health', (req, res) => res.send('ok'));
 
+// Ads (Google AdSense), off unless a publisher id is set. They only show on
+// the home page, never during a game.
+//   ADSENSE_CLIENT  ca-pub-1234567890123456
+//   ADSENSE_SLOT_SIDE / ADSENSE_SLOT_INLINE  ad unit ids from AdSense (optional)
+const ADS = /^ca-pub-\d{10,20}$/.test(process.env.ADSENSE_CLIENT || '')
+  ? { client: process.env.ADSENSE_CLIENT, side: process.env.ADSENSE_SLOT_SIDE || null, inline: process.env.ADSENSE_SLOT_INLINE || null }
+  : null;
+app.get('/api/config', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ ads: ADS });
+});
+// AdSense checks this file to confirm the site may show its ads.
+app.get('/ads.txt', (req, res) => {
+  res.type('text/plain');
+  res.send(ADS ? `google.com, ${ADS.client.replace('ca-', '')}, DIRECT, f08c47fec0942fa0\n` : '');
+});
+
 const rooms = new Map();
 // When the lobby went live. Older games were never meant to be listed.
 const LOBBY_START = 1797747403000;

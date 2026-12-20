@@ -621,3 +621,36 @@ body.watching .minihand.open { display: none; }
 @keyframes giveupGlow { from { box-shadow: 0 0 0 0 #e0453a00, 0 0 8px #e0453a80; } to { box-shadow: 0 0 0 4px #e0453a55, 0 0 22px #e0453a; } }
 @keyframes giveupPop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .hand.giveup .card .face, .giveupnote { animation: none; } }
+
+/* ----- home page: how it works, folded rules, footer ----- */
+.how { margin-top: 24px; }
+.how h2, .rulesfold summary h2 { font-size: 20px; font-weight: 900; margin: 0 0 12px; }
+.howsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.howsteps li { position: relative; background: var(--panel); border-radius: 14px; padding: 18px 18px 20px; display: flex; flex-direction: column; gap: 6px; color: #cfcdc8; font-size: 14px; line-height: 1.45; }
+.howsteps b { color: #fff; font-size: 16px; font-weight: 900; }
+.hownum { position: absolute; top: 12px; right: 14px; font-weight: 900; font-size: 13px; color: var(--muted); }
+.howart { height: 44px; display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.howart .minicb.big { width: 30px; height: 40px; border-radius: 5px; }
+.howart .chip { width: 30px; height: 40px; font-size: 18px; }
+.howart .doubtic { width: 40px; height: 40px; color: #ece9e2; --qcut: var(--panel); --badge: #e8c547; --qmark: #1b1a17; }
+.howart .lifemini { width: 14px; height: 20px; }
+.howart .lifemini.off { opacity: .25; filter: grayscale(1); }
+.rulesfold summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.rulesfold summary::-webkit-details-marker { display: none; }
+.rulesfold summary h2 { margin: 0; display: inline; }
+.rulesfold summary h2::before { content: '▸'; display: inline-block; margin-right: 8px; transition: transform .2s; color: var(--muted); }
+.rulesfold[open] summary h2::before { transform: rotate(90deg); }
+.rulesfold summary span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.rulesfold[open] summary { margin-bottom: 14px; }
+.foot { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; color: var(--muted); font-size: 13px; font-weight: 700; padding: 28px 0 36px; }
+.foot a { color: #c9c7c2; }
+.foot .credits { flex-basis: 100%; text-align: center; font-size: 12px; opacity: .8; }
+@media (max-width: 760px) { .howsteps { grid-template-columns: 1fr; } }
+
+/* ----- ads: home page only ----- */
+.adrail { position: fixed; top: 96px; width: 160px; z-index: 1; }
+.adrail.left { left: max(12px, calc(50% - 590px - 184px)); }
+.adrail.right { right: max(12px, calc(50% - 590px - 184px)); }
+body:not(.lobbyview) .adrail { display: none; }
+.adslot.inline { margin-top: 24px; min-height: 100px; text-align: center; }
+.adrail small, .adslot small { display: block; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }

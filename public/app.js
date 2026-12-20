@@ -218,6 +218,45 @@
     const ss = String(s % 60).padStart(2, '0');
     return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
   }
+  // Ads on the home page only: two side rails on wide screens, one unit
+  // above the games list otherwise. Nothing loads unless the server has an
+  // AdSense publisher id.
+  async function loadAds() {
+    let cfg;
+    try {
+      cfg = await (await fetch('/api/config')).json();
+    } catch {
+      return;
+    }
+    const ads = cfg && cfg.ads;
+    if (!ads || !ads.client) return;
+    const s = document.createElement('script');
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(ads.client);
+    document.head.append(s);
+    const unit = (box, slot, style, format) => {
+      const ins = document.createElement('ins');
+      ins.className = 'adsbygoogle';
+      ins.style.cssText = style;
+      ins.dataset.adClient = ads.client;
+      if (slot) ins.dataset.adSlot = slot;
+      if (format) {
+        ins.dataset.adFormat = format;
+        ins.dataset.fullWidthResponsive = 'true';
+      }
+      box.append(Object.assign(document.createElement('small'), { textContent: 'Ad' }), ins);
+      box.hidden = false;
+      (window.adsbygoogle = window.adsbygoogle || []).push({});
+    };
+    if (matchMedia('(min-width: 1560px)').matches) {
+      unit($('adLeft'), ads.side, 'display:inline-block;width:160px;height:600px');
+      unit($('adRight'), ads.side, 'display:inline-block;width:160px;height:600px');
+    } else {
+      unit($('adInline'), ads.inline || ads.side, 'display:block', 'auto');
+    }
+  }
+
   function rulesInto(id) {
     const frag = $('rulesTpl').content.cloneNode(true);
     // Fill the icon placeholders with the same icons the game uses.
@@ -243,7 +282,15 @@
   // ================= lobby =================
   function startLobby() {
     $('lobby').hidden = false;
+    document.body.classList.add('lobbyview');
     rulesInto('rulesLobby');
+    // Little pictures for the "How it works" steps, drawn with the game's own parts.
+    for (const el of document.querySelectorAll('[data-how]')) {
+      const k = el.dataset.how;
+      if (k === 'card') el.innerHTML = '<span class="minicb big"></span>' + `<span class="chip t-n">${chipFace('n')}</span>`;
+      if (k === 'doubt') el.innerHTML = doubtIco();
+      if (k === 'lives') el.innerHTML = '<span class="lifemini"></span>'.repeat(5) + '<span class="lifemini off"></span>';
+    }
     $('name').value = store.get('oc-name') || '';
     const pick = $('tcpick');
     const saved = store.get('oc-time') || '10|0';
@@ -303,6 +350,7 @@
     });
     loadGames();
     setInterval(() => { if (!document.hidden) loadGames(); }, 5000);
+    loadAds();
     if (store.get('oc-spec') === 'open') $('newForm').querySelector('input[name=spec][value=open]').checked = true;
     $('newForm').addEventListener('submit', async (e) => {
       e.preventDefault();
