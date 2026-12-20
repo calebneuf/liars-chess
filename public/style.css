@@ -525,3 +525,9 @@ body.reviewing .play .handrow { display: none; }
 .tk.allin { color: #5d5b56; }
 .tk.allin.on { color: #ff6b4a; }
 .tk.allin.on .ic { fill: #ff6b4a40; }
+
+/* All cards spectators: bigger hand rows, the table card set apart */
+body.watching { --rvw: 74px; }
+body.watching .minihand.open { display: none; }
+.rvc.ontable { margin-left: 14px; }
+.rvc.ontable::before { content: "Table"; position: absolute; top: -16px; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 900; color: var(--muted); }

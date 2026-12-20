@@ -1207,9 +1207,11 @@
         el.hidden = !(f && f.hands);
         if (el.hidden) continue;
         const mover = f.kind === 'move' && e && e.color === c;
+        const live = f.kind === 'live';
         const lab = document.createElement('div');
         lab.className = 'rvlab';
         lab.textContent = (c === me ? 'Your hand' : COLOR(c) + "'s hand") + (mover ? ' (choosing this move)' : '');
+        if (live && S.turn === c && !S.result) lab.textContent += ' · to move';
         const row = document.createElement('div');
         row.className = 'rvcards';
         (f.hands[c] || []).forEach((t, i) => {
@@ -1223,6 +1225,17 @@
           }
           row.append(card);
         });
+        // Live spectating: the card on the table sits at the end of its
+        // owner's row, lifted, marked honest or a lie.
+        if (live && f.table && f.table.by === c) {
+          const t = f.table;
+          const card = document.createElement('div');
+          const lie = t.card !== 'w' && t.card !== t.piece;
+          card.className = 'rvc played ontable ' + (lie ? 'lie' : 'true');
+          card.title = 'On the table: ' + (lie ? 'a lie' : 'honest');
+          card.innerHTML = faceHTML(t.card, c);
+          row.append(card);
+        }
         el.append(lab, row);
       }
     }
@@ -1443,10 +1456,18 @@
       skipAnim = null;
       if (!S.result || !S.history) rv = null;
       else if (rv == null && !prevResult && ev) rv = S.history.length - 1;
-      document.body.classList.toggle('reviewing', rv != null);
+      // All cards spectators get both hands as big rows, like the review.
+      const bigHands = rv == null && S.openSpec && S.hands && me !== 'w' && me !== 'b';
+      document.body.classList.toggle('reviewing', rv != null || bigHands);
+      document.body.classList.toggle('watching', bigHands);
       if (rv != null) showFrame(rv, false);
       else {
-        renderRvHands(null);
+        const P = S.pending;
+        renderRvHands(bigHands ? {
+          kind: 'live',
+          hands: { w: S.hands.w.map((c) => okType(c.type)), b: S.hands.b.map((c) => okType(c.type)) },
+          table: P && P.card ? { by: P.by, card: okType(P.card), piece: P.move.piece } : null,
+        } : null);
         placePieces(anims, fadeSq);
         paintSquares();
         const watching = S.openSpec && me !== 'w' && me !== 'b';
