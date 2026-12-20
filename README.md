@@ -20,6 +20,10 @@ Two-player online chess where every move is played with a face-down card, and an
 9. **Clock (optional).** When you make a game, pick Bullet (1|0, 2|1), Blitz (3|0, 3|2, 5|0), Rapid (10|0, 15|10, 30|0) or no clock. Clocks start after White's first move. The player to move is on the clock, including while deciding whether to doubt. Once a card is doubted the clocks stop until it is settled: flipping, doubling, going all in, calling, folding and picking a piece are free. Your clock beeps at 20 seconds and ticks every second under 10. The increment is added after each card you play. Run out of time and you lose, unless your opponent has only a king, or a king plus one knight or bishop: then it is a draw. The server keeps the time.
 10. **Everything else is chess:** checkmate, stalemate, castling, en passant, promotion, threefold repetition, the 50-move rule and insufficient material. There is no accept button: if you don't doubt a move, just play yours.
 
+**Spectators.** Anyone else who opens the link watches. When you make a game, pick **Normal** (they see what a player sees, cards face-down) or **All cards** (they see both hands, the card on the table and every lie as it happens). All cards trusts the players: someone could open the link in a second browser to peek.
+
+**Review.** When a game ends, step through every position with the arrow buttons or keys. Arrows and badges mark lies that got away (🤥), caught lies (??), honest cards that survived a doubt (!) and wild cards (★). Rematch from there.
+
 Hands only shrink through penalties, and refill after you play, so a penalty bites on your next turn. A penalty never takes your last card.
 
 ## Run it

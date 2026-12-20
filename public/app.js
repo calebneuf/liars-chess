@@ -180,6 +180,7 @@
     fit();
     addEventListener('resize', fit);
     $('hard').checked = store.get('oc-hard') === '1';
+    if (store.get('oc-spec') === 'open') $('newForm').querySelector('input[name=spec][value=open]').checked = true;
     $('newForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.submitter || $('newForm').querySelector('button');
@@ -189,11 +190,13 @@
         const v = $('newForm').querySelector('input[name=tc]:checked').value;
         store.set('oc-time', v);
         store.set('oc-hard', $('hard').checked ? '1' : '');
+        const spec = $('newForm').querySelector('input[name=spec]:checked').value;
+        store.set('oc-spec', spec);
         const [base, inc] = v.split('|').map(Number);
         const r = await fetch('/api/new', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked }),
+          body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec }),
         });
         const { id } = await r.json();
         location.href = '/g/' + encodeURIComponent(id);
@@ -682,6 +685,9 @@
         if (p.by === me) {
           slotEl.innerHTML = `<div class="mine">${faceHTML(p.card, me)}</div>`;
           label.textContent = 'Your card';
+        } else if (p.card) {
+          slotEl.innerHTML = `<div class="mine">${faceHTML(p.card, p.by)}</div>`;
+          label.textContent = (p.card === 'w' || p.card === p.move.piece) ? 'Honest' : 'A lie!';
         } else {
           slotEl.innerHTML = '<div class="cardback"></div>';
           label.textContent = (me === 'w' || me === 'b') ? 'Their card' : 'Face-down';
@@ -726,7 +732,14 @@
         caps.append(em);
       }
       const mh = el.querySelector('.minihand');
-      if (!mine) for (let i = 0; i < (S.handCounts[color] || 0); i++) mh.insertAdjacentHTML('beforeend', '<div class="cardback"></div>');
+      if (S.hands) {
+        // Open spectators see the actual cards.
+        mh.classList.add('open');
+        for (const c of S.hands[color] || []) {
+          const t = okType(c.type);
+          mh.insertAdjacentHTML('beforeend', `<span class="chip t-${t}" title="${NAMES[t]}">${t === 'w' ? '★' : t.toUpperCase()}</span>`);
+        }
+      } else if (!mine) for (let i = 0; i < (S.handCounts[color] || 0); i++) mh.insertAdjacentHTML('beforeend', '<div class="cardback"></div>');
     }
 
     // Clocks count down locally between server updates; the server stays the
@@ -1027,9 +1040,15 @@
         return `${COLOR(c)}: ${mine.length} lie${mine.length === 1 ? '' : 's'}, ${caught} caught`;
       });
       $('rvSum').textContent = sum.join(' · ');
+      const playing = me === 'w' || me === 'b';
+      const rb = $('rvRematch');
+      rb.hidden = !playing;
+      rb.disabled = rematch.includes(me);
+      rb.textContent = rematch.includes(me) ? 'Rematch asked' : rematch.some((c) => c !== me) ? 'Accept rematch' : 'Rematch';
       box.querySelector('[data-rv="first"]').disabled = box.querySelector('[data-rv="prev"]').disabled = i <= 0;
       box.querySelector('[data-rv="last"]').disabled = box.querySelector('[data-rv="next"]').disabled = i >= S.history.length - 1;
     }
+    $('rvRematch').addEventListener('click', () => send({ t: 'rematch' }));
     $('review').addEventListener('click', (e) => {
       const b = e.target.closest('[data-rv]');
       if (!b || !S.history) return;
@@ -1052,6 +1071,7 @@
         sub = S.result.reason;
       } else if (!playing) {
         main = 'Watching. ' + (S.turn === 'w' ? 'White' : 'Black') + ' to move.';
+        if (S.openSpec) sub = 'All cards are shown to spectators: purple arrows and 🤥 mark lies.';
       } else if (!both) {
         main = 'Waiting for your friend to join.';
         sub = 'Send them the link.';
@@ -1208,7 +1228,10 @@
       else {
         placePieces(anims, fadeSq);
         paintSquares();
-        drawAnnot(null);
+        const watching = S.openSpec && me !== 'w' && me !== 'b';
+        const li = S.log.length - 1;
+        const last = S.log[li];
+        drawAnnot(watching && S.lastMove && last && !S.picking ? { kind: 'move', from: S.lastMove.from, to: S.lastMove.to, entry: li } : null);
       }
       renderHand(ev, firstLoad);
 
@@ -1227,7 +1250,7 @@
       plate($('mePlate'), other(top));
       clockAt = performance.now();
       paintClocks();
-      $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.hard ? ' · Hard mode' : '');
+      $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.hard ? ' · Hard mode' : '') + (S.openSpec ? ' · Spectators see all cards' : '');
       $('invite').querySelector('p').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + '. The game starts when they open it.';
       renderMoves();
       renderReview();

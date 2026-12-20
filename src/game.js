@@ -51,6 +51,9 @@ class Game {
     this.tc = normTime(opts.time);
     // Hard mode: no claim ledger. Players keep count in their heads.
     this.hard = !!opts.hard;
+    // Open spectators see every card live: both hands, the card on the
+    // table and every claim. Players never get this.
+    this.openSpec = !!opts.openSpec;
     // Clocks: remaining ms per side. Nobody's clock runs until White has
     // played a first move; after that whoever must act is on the clock.
     this.clock = this.tc ? { w: this.tc.base, b: this.tc.base } : null;
@@ -515,6 +518,7 @@ class Game {
       v: 1,
       tc: this.tc,
       hard: this.hard,
+      openSpec: this.openSpec,
       clock: this.clock,
       running: this.running,
       started: this.started,
@@ -536,7 +540,7 @@ class Game {
   }
 
   static fromJSON(o, opts = {}) {
-    const g = new Game({ time: o.tc, hard: o.hard, now: opts.now });
+    const g = new Game({ time: o.tc, hard: o.hard, openSpec: o.openSpec, now: opts.now });
     const at = (i) => (i >= 0 ? o.log[i] : null);
     g.chess.load(o.fen);
     g.log = o.log;
@@ -595,9 +599,9 @@ class Game {
   }
 
   // In hard mode only deck sizes are shown until the game ends.
-  ledgerView(color) {
+  ledgerView(color, peek) {
     const L = this.ledger(color);
-    if (!this.hard || this.result) return L;
+    if (!this.hard || this.result || peek) return L;
     return { cycle: L.cycle, draw: L.draw, discard: L.discard, hidden: true };
   }
 
@@ -607,6 +611,7 @@ class Game {
     const ch = this.chess;
     const turn = ch.turn();
     const mine = color === 'w' || color === 'b';
+    const peek = !mine && this.openSpec;
     const p = this.pending;
     const canMove = mine && !this.result && turn === color && (!p || p.stage === 'open') && !this.picking;
     const legal = canMove
@@ -624,13 +629,15 @@ class Game {
       actor: this.result ? null : this.actor(),
       check: king,
       hand: mine ? this.hands[color] : [],
+      openSpec: this.openSpec,
+      hands: peek ? this.hands : null,
       handCounts: { w: this.hands.w.length, b: this.hands.b.length },
       pending: p
         ? {
             by: p.by,
             stage: p.stage,
             cardId: p.card.id,
-            card: p.by === color ? p.card.type : null,
+            card: p.by === color || peek ? p.card.type : null,
             move: { from: p.move.from, to: p.move.to, san: p.move.san, piece: p.move.piece },
           }
         : null,
@@ -638,7 +645,7 @@ class Game {
       picking: this.picking ? { by: this.picking.by, from: this.picking.from, squares: this.picking.squares } : null,
       lastMove: this.lastMove,
       hard: this.hard,
-      ledger: { w: this.ledgerView('w'), b: this.ledgerView('b') },
+      ledger: { w: this.ledgerView('w', peek), b: this.ledgerView('b', peek) },
       // The full replay is only shown once the game is over, cards and all.
       history: this.result ? this.frames : null,
       log: this.log.map((e) => ({
@@ -652,7 +659,7 @@ class Game {
         audited: e.audited,
         // A card is shown once it was flipped or audited, to the player who
         // played it, and to everyone when the game is over.
-        card: e.revealed || e.audited || e.color === color || this.result ? e.card : null,
+        card: e.revealed || e.audited || e.color === color || this.result || peek ? e.card : null,
       })),
       result: this.result,
       drawOffer: this.drawOffer,

@@ -26,6 +26,11 @@
         <fieldset class="tcpick" id="tcpick">
           <legend>Time</legend>
         </fieldset>
+        <fieldset class="specpick">
+          <legend>Spectators</legend>
+          <label><input type="radio" name="spec" value="normal" checked> <span><b>Normal</b> They watch the game like a player: cards stay face-down.</span></label>
+          <label><input type="radio" name="spec" value="open"> <span><b>All cards</b> They see both hands, every card and every lie live.</span></label>
+        </fieldset>
         <label class="hardpick"><input type="checkbox" id="hard"> <span><b>Hard mode</b> Hide the claim ledger. Count your opponent's claims yourself.</span></label>
         <label for="name">Your name</label>
         <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="Player">
@@ -82,6 +87,7 @@
       <p id="rvText"></p>
       <div class="rvlegend"><span class="rvk lie">🤥</span> lie got away <span class="rvk caught">??</span> caught <span class="rvk honest">!</span> honest under doubt <span class="rvk wild">★</span> wild</div>
       <small id="rvSum"></small>
+      <div class="rvbtns"><button class="btn" id="rvRematch" type="button">Rematch</button><a class="btn grey" href="/">New game</a></div>
     </div>
     <div class="moves" id="moves"></div>
     <div class="actions">

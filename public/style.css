@@ -460,3 +460,14 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .mv.jump { cursor: pointer; border-radius: 4px; padding: 0 3px; }
 .mv.jump:hover { background: #ffffff14; }
 .mv.cur { background: #ffffff26; outline: 2px solid #ffffff40; }
+
+/* ---------- spectators ---------- */
+.specpick { border: 0; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; width: 100%; }
+.specpick legend { font-weight: 800; color: var(--muted); font-size: 14px; padding: 0; margin-bottom: 6px; }
+.specpick label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 14px; color: var(--muted); line-height: 1.35; }
+.newgame .specpick input { width: 18px; height: 18px; padding: 0; border: 0; margin: 1px 0 0; accent-color: var(--green); flex: none; }
+.specpick b { color: #fff; margin-right: 4px; }
+.minihand.open { gap: 3px; }
+.minihand.open .chip { font-size: 11px; min-width: 18px; height: 20px; }
+.rvbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rvbtns .btn { min-height: 40px; text-decoration: none; display: grid; place-items: center; }

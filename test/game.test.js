@@ -472,4 +472,23 @@ test('a game survives a save and load mid-doubt', () => {
   assert.strictEqual(h.decks.b.discard.some((x) => x.entry === h.log[1]), true, 'discard still points at the log');
 });
 
+test('open spectators see every card live, players and normal spectators do not', () => {
+  const g = new Game({ openSpec: true, hard: true });
+  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
+  const sp = g.view('spectator');
+  assert.strictEqual(sp.pending.card, 'q');
+  assert.strictEqual(sp.log[0].card, 'q');
+  assert.strictEqual(sp.hands.w.length, g.hands.w.length);
+  assert.ok(Array.isArray(sp.ledger.w.rows), 'ledger shown even in hard mode');
+  const b = g.view('b');
+  assert.strictEqual(b.pending.card, null);
+  assert.strictEqual(b.hands, null);
+  assert.strictEqual(b.log[0].card, null);
+  const plain = new Game();
+  plain.play('w', give(plain, 'w', 'q'), 'e2', 'e4');
+  assert.strictEqual(plain.view('spectator').pending.card, null);
+  assert.strictEqual(plain.view('spectator').hands, null);
+  assert.strictEqual(Game.fromJSON(JSON.parse(JSON.stringify(g))).openSpec, true);
+});
+
 console.log(`\n${passed} passed`);

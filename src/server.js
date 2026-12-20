@@ -28,7 +28,7 @@ const newId = (n) => crypto.randomBytes(n).toString('base64url');
 function snapshot() {
   const out = [];
   for (const [id, r] of rooms) {
-    out.push({ id, time: r.time, hard: r.hard, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
+    out.push({ id, time: r.time, hard: r.hard, openSpec: r.openSpec, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
   }
   return JSON.stringify({ v: 1, savedAt: Date.now(), rooms: out });
 }
@@ -60,7 +60,7 @@ function load() {
   }
   for (const r of data.rooms || []) {
     try {
-      const room = makeRoom(r.time, r.hard);
+      const room = makeRoom(r.time, r.hard, r.openSpec);
       room.game = Game.fromJSON(r.game);
       room.seats = r.seats;
       room.touched = r.touched;
@@ -87,17 +87,19 @@ app.post('/api/new', (req, res) => {
   const t = req.body && req.body.time;
   const time = t ? normTime({ base: Number(t.base) * 60000, inc: Number(t.inc) * 1000 }) : null;
   const hard = !!(req.body && req.body.hard === true);
-  rooms.set(id, makeRoom(time, hard));
+  const openSpec = !!(req.body && req.body.spectators === 'open');
+  rooms.set(id, makeRoom(time, hard, openSpec));
   save();
   res.json({ id });
 });
 
-function makeRoom(time, hard = false) {
+function makeRoom(time, hard = false, openSpec = false) {
   return {
     time,
     hard,
+    openSpec,
     flagTimer: null,
-    game: new Game({ time, hard }),
+    game: new Game({ time, hard, openSpec }),
     seats: { w: null, b: null }, // { token, name }
     sockets: new Set(),
     touched: Date.now(),
@@ -211,7 +213,7 @@ wss.on('connection', (ws) => {
           room.rematch.add(c);
           if (room.rematch.size === 2) {
             // New game, colours swapped.
-            room.game = new Game({ time: room.time, hard: room.hard });
+            room.game = new Game({ time: room.time, hard: room.hard, openSpec: room.openSpec });
             room.seats = { w: room.seats.b, b: room.seats.w };
             room.rematch.clear();
             for (const s of room.sockets) if (s.color === 'w' || s.color === 'b') s.color = other(s.color);
