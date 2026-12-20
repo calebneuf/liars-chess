@@ -455,7 +455,9 @@
     // A piece lost to an all in: its square flashes red three times, then
     // the piece blows apart. The real piece is already gone from the
     // position; a stand-in plays the scene in its own layer on the board.
-    function explodePiece(sq, type, color) {
+    // quick: for stepping through a review. No red flashes or wait, just
+    // the burst and the sound, so clicking through stays snappy.
+    function explodePiece(sq, type, color, quick = false) {
       const sqBox = sqEl[sq];
       if (!sqBox) return;
       const layer = document.createElement('div');
@@ -465,8 +467,10 @@
       setXY(ghost, sq);
       layer.append(ghost);
       boardEl.append(layer);
-      sqBox.classList.add('doom');
-      [0, 300, 600].forEach((t, i) => setTimeout(() => tone(220 - i * 30, 0.09, 'square', 0.08), t));
+      if (!quick) {
+        sqBox.classList.add('doom');
+        [0, 300, 600].forEach((t, i) => setTimeout(() => tone(220 - i * 30, 0.09, 'square', 0.08), t));
+      }
       setTimeout(() => {
         sqBox.classList.remove('doom');
         const { c, r } = sqXY(sq);
@@ -489,9 +493,9 @@
         ghost.classList.add('blown');
         sfx.capture();
         tone(70, 0.4, 'sawtooth', 0.12, 0.4);
-        restart($('boardwrap'), 'jolt');
-        setTimeout(() => layer.remove(), 900);
-      }, 900);
+        if (!quick) restart($('boardwrap'), 'jolt');
+        setTimeout(() => layer.remove(), quick ? 600 : 900);
+      }, quick ? 0 : 900);
     }
 
     // A king moving two files is castling: slide the rook too.
@@ -1081,6 +1085,8 @@
     }
 
     function showFrame(i, animate) {
+      // Clear any burst left from the step before, so fast clicking stays clean.
+      boardEl.querySelectorAll('.boomlayer').forEach((l) => l.remove());
       const f = S.history[i];
       const prev = S.history[i - 1];
       pos = parseFen(f.fen);
@@ -1092,7 +1098,7 @@
       paintSquares();
       drawAnnot(f);
       renderRvHands(f);
-      if (animate && f.kind === 'take' && prev) explodePiece(f.square, f.piece, f.color);
+      if (animate && f.kind === 'take' && prev) explodePiece(f.square, f.piece, f.color, true);
     }
 
     // The hands both players held at this point of the game: the opponent's
