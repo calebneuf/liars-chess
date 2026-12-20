@@ -71,6 +71,18 @@
     </div>
     <div class="tcinfo" id="tcinfo"></div>
     <div class="ledger" id="ledger"></div>
+    <div class="review" id="review" hidden>
+      <div class="rvbar">
+        <button class="btn grey" data-rv="first" type="button" aria-label="First move">⏮</button>
+        <button class="btn" data-rv="prev" type="button" aria-label="Previous move">◀</button>
+        <span id="rvPos"></span>
+        <button class="btn" data-rv="next" type="button" aria-label="Next move">▶</button>
+        <button class="btn grey" data-rv="last" type="button" aria-label="Last move">⏭</button>
+      </div>
+      <p id="rvText"></p>
+      <div class="rvlegend"><span class="rvk lie">🤥</span> lie got away <span class="rvk caught">??</span> caught <span class="rvk honest">!</span> honest under doubt <span class="rvk wild">★</span> wild</div>
+      <small id="rvSum"></small>
+    </div>
     <div class="moves" id="moves"></div>
     <div class="actions">
       <button class="btn grey" id="drawBtn" type="button">Offer draw</button>

@@ -70,6 +70,9 @@ class Game {
     // { by, from, squares }
     this.picking = null;
     this.log = [];
+    // Every position the board went through, for the after-game review:
+    // { kind: start|move|undo|take, fen, ... }. Moves point at their log entry.
+    this.frames = [{ kind: 'start', fen: this.chess.fen() }];
     this.rep = new Map();
     this.result = null;
     this.drawOffer = null;
@@ -278,6 +281,7 @@ class Game {
       audited: false,
     };
     this.log.push(entry);
+    this.frames.push({ kind: 'move', fen: this.chess.fen(), from: move.from, to: move.to, entry: this.log.length - 1 });
     const { drew, audit } = this.fill(color);
     this.pending = { by: color, card, move, wasInCheck, entry, stage: 'open' };
     this.lastMove = { from: move.from, to: move.to };
@@ -393,6 +397,7 @@ class Game {
     parts[3] = '-';
     this.chess.load(parts.join(' '));
     this.picking = null;
+    this.frames.push({ kind: 'take', fen: this.chess.fen(), square, piece: piece.type, color: k.from, by: color, entry: k.entry ? this.log.indexOf(k.entry) : null });
     if (k.entry) k.entry.took = { square, piece: piece.type, from: k.from };
     this.checkEnd(this.countPosition());
     this.bump({ type: 'take', by: color, square, piece: piece.type, from: k.from });
@@ -465,6 +470,7 @@ class Game {
     if (doubter === 'w') f[5] = String(Number(f[5]) + 1);
     this.chess.load(f.join(' '));
     this.lastMove = null;
+    this.frames.push({ kind: 'undo', fen: this.chess.fen(), from: p.move.from, to: p.move.to, entry: this.log.indexOf(p.entry) });
     if (allin) {
       this.checkEnd(this.countPosition());
       const lost = this.startPick(doubter, p.by, p.entry);
@@ -494,6 +500,64 @@ class Game {
     this.drawOffer = null;
     if (yes) this.result = { winner: null, reason: 'Draw agreed' };
     this.bump({ type: yes ? 'end' : 'drawDeclined' });
+  }
+
+  // ----- saving and loading -----
+
+  // A plain object that survives JSON. Entries in discard piles, the
+  // pending move and the pick are stored as indexes into the log.
+  toJSON() {
+    const idx = (e) => (e ? this.log.indexOf(e) : -1);
+    const deck = (d) => ({ draw: d.draw, discard: d.discard.map((x) => ({ card: x.card, entry: idx(x.entry) })), cycle: d.cycle });
+    const p = this.pending;
+    this.spend();
+    return {
+      v: 1,
+      tc: this.tc,
+      hard: this.hard,
+      clock: this.clock,
+      running: this.running,
+      started: this.started,
+      fen: this.chess.fen(),
+      decks: { w: deck(this.decks.w), b: deck(this.decks.b) },
+      hands: this.hands,
+      pending: p ? { by: p.by, card: p.card, move: { ...p.move }, wasInCheck: p.wasInCheck, entry: idx(p.entry), stage: p.stage } : null,
+      picking: this.picking ? { ...this.picking, entry: idx(this.picking.entry) } : null,
+      log: this.log,
+      frames: this.frames,
+      rep: [...this.rep],
+      result: this.result,
+      drawOffer: this.drawOffer,
+      lastMove: this.lastMove,
+      event: this.event,
+      seq: this.seq,
+      nextCardId,
+    };
+  }
+
+  static fromJSON(o, opts = {}) {
+    const g = new Game({ time: o.tc, hard: o.hard, now: opts.now });
+    const at = (i) => (i >= 0 ? o.log[i] : null);
+    g.chess.load(o.fen);
+    g.log = o.log;
+    g.frames = o.frames;
+    g.rep = new Map(o.rep);
+    const deck = (d) => ({ draw: d.draw, discard: d.discard.map((x) => ({ card: x.card, entry: at(x.entry) })), cycle: d.cycle });
+    g.decks = { w: deck(o.decks.w), b: deck(o.decks.b) };
+    g.hands = o.hands;
+    g.pending = o.pending ? { ...o.pending, entry: at(o.pending.entry) } : null;
+    g.picking = o.picking ? { ...o.picking, entry: at(o.picking.entry) } : null;
+    g.clock = o.clock;
+    g.started = o.started;
+    g.running = o.running;
+    g.since = g.now(); // time the server was down is not charged
+    g.result = o.result;
+    g.drawOffer = o.drawOffer;
+    g.lastMove = o.lastMove;
+    g.event = o.event;
+    g.seq = o.seq;
+    nextCardId = Math.max(nextCardId, o.nextCardId || 0);
+    return g;
   }
 
   // ----- the claim ledger -----
@@ -575,6 +639,8 @@ class Game {
       lastMove: this.lastMove,
       hard: this.hard,
       ledger: { w: this.ledgerView('w'), b: this.ledgerView('b') },
+      // The full replay is only shown once the game is over, cards and all.
+      history: this.result ? this.frames : null,
       log: this.log.map((e) => ({
         color: e.color,
         san: e.san,

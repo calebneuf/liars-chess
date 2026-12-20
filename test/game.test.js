@@ -434,4 +434,42 @@ test('hard mode hides the ledger until the game ends', () => {
   assert.ok(Array.isArray(new Game().view('w').ledger.w.rows));
 });
 
+test('the review history records moves, undone bluffs and taken pieces, after the game only', () => {
+  const g = new Game();
+  g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // a lie
+  g.doubt('b');
+  g.allIn('w');
+  g.call('b'); // caught: undone, Black takes a piece
+  g.takePiece('b', 'a1');
+  g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
+  assert.strictEqual(g.view('w').history, null, 'hidden while playing');
+  g.resign('w');
+  const h = g.view('w').history;
+  assert.deepStrictEqual(h.map((f) => f.kind), ['start', 'move', 'undo', 'take', 'move']);
+  assert.strictEqual(h[1].to, 'e4');
+  assert.strictEqual(h[3].square, 'a1');
+  assert.strictEqual(g.view('w').log[h[1].entry].status, 'caught');
+  assert.strictEqual(g.view('w').log[h[1].entry].card, 'q');
+});
+
+test('a game survives a save and load mid-doubt', () => {
+  const { g, t } = clockGame(60000, 0);
+  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
+  g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
+  g.doubt('w');
+  t.now += 5000;
+  const saved = JSON.parse(JSON.stringify(g));
+  const h = Game.fromJSON(saved, { now: () => t.now });
+  assert.strictEqual(h.pending.stage, 'challenged');
+  assert.strictEqual(h.pending.entry, h.log[1]);
+  assert.deepStrictEqual(h.view('w').hand, g.view('w').hand);
+  t.now += 60000;
+  assert.strictEqual(h.timeLeft('w'), g.timeLeft('w'), 'paused decision clock restored');
+  h.allIn('b');
+  h.call('w');
+  assert.ok(h.picking, 'all in continues after loading');
+  h.takePiece('b', 'd1');
+  assert.strictEqual(h.decks.b.discard.some((x) => x.entry === h.log[1]), true, 'discard still points at the log');
+});
+
 console.log(`\n${passed} passed`);

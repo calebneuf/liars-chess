@@ -114,8 +114,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
      the edge (they rise on hover or when picked), so the board only gives
      up a short strip of height to it. */
   :root {
-    --cw: 84px;
-    --peek: calc(var(--ch) * .7 + 22px);
+    --cw: 104px;
+    --peek: calc(var(--ch) * .62 + 22px);
     --bs: min(calc(100vw - 444px), calc(100svh - 172px - var(--peek)), 1000px);
   }
   #table { grid-template-columns: var(--bs) 400px; align-items: start; padding-bottom: 0; }
@@ -130,7 +130,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
   .play .handrow .card { pointer-events: auto; }
   .play .handrow .slot, .play .handrow .deck { align-self: start; padding-bottom: 0; }
   .play .handrow .card { top: 22px; bottom: auto; }
-  .play .handrow .card:hover, .play .handrow .card:focus-visible, .play .handrow .card.sel { --lift: calc(var(--ch) * .3 + 6px); }
+  .play .handrow .card:hover, .play .handrow .card:focus-visible, .play .handrow .card.sel { --lift: calc(var(--ch) * .45 + 10px); }
 }
 .play { width: var(--bs); display: grid; gap: 6px; margin: 0 auto; }
 
@@ -429,3 +429,34 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 @media (prefers-reduced-motion: reduce) {
   .pc.doomed, .burst i, .burst::before, .jolt, .deck.riffle .cardback { animation: none !important; }
 }
+
+/* ---------- rules box scrolls instead of stretching the panel ---------- */
+.rulebox[open] #rulesSide { max-height: min(42vh, 380px); overflow: auto; padding-right: 6px; margin-top: 6px; overscroll-behavior: contain; }
+
+/* ---------- after-game review ---------- */
+.review { background: var(--panel2); border-radius: 8px; padding: 10px; display: grid; gap: 8px; animation: pop .35s var(--spring) both; }
+.rvbar { display: grid; grid-template-columns: 44px 1fr auto 1fr 44px; gap: 6px; align-items: center; }
+.rvbar .btn { min-height: 40px; padding: 0; font-size: 18px; }
+.rvbar .btn:disabled { opacity: .35; }
+#rvPos { font-weight: 900; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 6px; }
+#rvText { margin: 0; font-weight: 700; font-size: 14px; line-height: 1.4; min-height: 40px; }
+#rvSum { color: var(--muted); font-weight: 700; }
+.rvlegend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--muted); font-weight: 700; }
+.rvk, .rvbadge {
+  display: inline-grid; place-items: center; border-radius: 50%; font-weight: 900; color: #fff;
+  box-shadow: 0 2px 4px #0007; line-height: 1;
+}
+.rvk { width: 20px; height: 20px; font-size: 11px; }
+.rvbadge {
+  position: absolute; z-index: 7; width: calc(var(--bs) / 8 * .42); height: calc(var(--bs) / 8 * .42);
+  font-size: calc(var(--bs) / 8 * .22); transform: translate(-70%, -30%); pointer-events: none;
+  animation: pop .3s var(--spring) both;
+}
+.rvk.lie, .rvbadge.lie { background: #a55cf0; }
+.rvk.caught, .rvbadge.caught { background: #e0453a; }
+.rvk.honest, .rvbadge.honest { background: #5c9e31; }
+.rvk.wild, .rvbadge.wild { background: #3a78c9; }
+#annot { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.mv.jump { cursor: pointer; border-radius: 4px; padding: 0 3px; }
+.mv.jump:hover { background: #ffffff14; }
+.mv.cur { background: #ffffff26; outline: 2px solid #ffffff40; }

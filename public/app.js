@@ -229,6 +229,8 @@
     let pieceEl = {};
     let orient = null;
     let resultHidden = false;
+    // After the game: which frame of S.history the board shows, or null.
+    let rv = null;
     const sqEl = {};
     const handEls = new Map();
     const piecesEl = document.createElement('div');
@@ -428,9 +430,10 @@
     function paintSquares() {
       for (const [sq, el] of Object.entries(sqEl)) {
         el.classList.remove('hl', 'sel', 'chk', 'tgt', 'cap', 'hov');
-        if (S.lastMove && (S.lastMove.from === sq || S.lastMove.to === sq)) el.classList.add('hl');
+        const lm = rv != null ? rvMove : S.lastMove;
+        if (lm && (lm.from === sq || lm.to === sq)) el.classList.add('hl');
       }
-      if (S.check && sqEl[S.check]) sqEl[S.check].classList.add('chk');
+      if (S.check && sqEl[S.check] && rv == null) sqEl[S.check].classList.add('chk');
       for (const el of Object.values(sqEl)) el.classList.remove('take');
       if (S.picking && S.picking.by === me && !S.result) for (const sq of S.picking.squares) sqEl[sq]?.classList.add('take');
       if (selSq) {
@@ -825,6 +828,16 @@
         const cell = row.querySelector(e.color === 'w' ? '.cw' : '.cb');
         const mv = document.createElement('span');
         mv.className = 'mv ' + e.status;
+        if (S.history) {
+          const li = S.log.indexOf(e);
+          const fi = S.history.findIndex((f) => f.kind === 'move' && f.entry === li);
+          if (fi >= 0) {
+            mv.dataset.frame = fi;
+            mv.classList.add('jump');
+            const cur = rv != null && S.history[rv] && S.history[rv].entry === li;
+            if (cur) mv.classList.add('cur');
+          }
+        }
         const chip = document.createElement('span');
         if (e.card) {
           chip.className = 'chip t-' + okType(e.card);
@@ -875,8 +888,155 @@
         if (mark.textContent) mv.append(mark);
         cell.append(mv);
       }
-      box.scrollTop = box.scrollHeight;
+      const cur = box.querySelector('.mv.cur');
+      if (cur) cur.scrollIntoView({ block: 'nearest' });
+      else box.scrollTop = box.scrollHeight;
     }
+    $('moves').addEventListener('click', (e) => {
+      const f = e.target.closest('.mv.jump');
+      if (f) goFrame(Number(f.dataset.frame));
+    });
+
+    // ----- after-game review -----
+    let rvMove = null;
+    const COLOR = (c) => (c === 'w' ? 'White' : 'Black');
+
+    // How a move frame is marked: a lie that got away, a lie that was
+    // caught, an honest card that survived a doubt, or a wild card.
+    function judge(e) {
+      if (!e) return null;
+      const lie = e.card && e.card !== 'w' && e.card !== e.piece;
+      if (e.status === 'caught') return { k: 'caught', sym: '??', label: 'Caught lying' };
+      if (lie) return { k: 'lie', sym: '🤥', label: e.audited ? 'Lie, found at reshuffle' : 'Lie, got away with it' };
+      if (e.card === 'w') return { k: 'wild', sym: '★', label: 'Wild card' };
+      if (e.status === 'honest') return { k: 'honest', sym: '!', label: 'Honest, survived a doubt' };
+      return null;
+    }
+
+    function frameText(i) {
+      const f = S.history[i];
+      if (!f) return '';
+      if (f.kind === 'start') return 'Start of the game. Use ◀ ▶ or the arrow keys to step through.';
+      const e = f.entry != null ? S.log[f.entry] : null;
+      if (f.kind === 'take') {
+        return `💥 ${COLOR(f.by)} won the all in and took ${COLOR(f.color)}'s ${NAMES[okType(f.piece)].toLowerCase()} on ${f.square}.`;
+      }
+      if (f.kind === 'undo') return `↩ The doubt caught it: ${e.san} is undone and ${COLOR(e.color)} loses the turn.`;
+      const card = e.card ? NAMES[okType(e.card)] : '?';
+      const piece = NAMES[okType(e.piece)].toLowerCase();
+      const j = judge(e);
+      let t = `${COLOR(e.color)} played ${e.san} with a ${card} card`;
+      if (e.card === 'w') t += ' (wild, always honest).';
+      else if (e.card && e.card !== e.piece) t += ` on a ${piece} move: a lie.`;
+      else t += ': honest.';
+      const how = {
+        caught: ' It was doubted and caught.',
+        backed: ' It was doubled and the doubter backed off.',
+        folded: ' It went all in and the doubter folded.',
+        honest: ' It was doubted and survived.',
+        accepted: j && j.k === 'lie' ? (e.audited ? ' Nobody doubted it; it showed up at the reshuffle.' : ' Nobody doubted it.') : '',
+      }[e.status] || '';
+      return t + how + (e.allin && e.status !== 'folded' ? ' (all in)' : e.doubled ? ' (doubled)' : '');
+    }
+
+    // Arrow and badge layer on the board.
+    function drawAnnot(f) {
+      let svg = $('annot');
+      if (!svg) {
+        svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.id = 'annot';
+        svg.setAttribute('viewBox', '0 0 8 8');
+        $('boardwrap').append(svg);
+      }
+      svg.innerHTML = '';
+      document.querySelectorAll('.rvbadge').forEach((b) => b.remove());
+      if (!f) return;
+      const e = f.entry != null ? S.log[f.entry] : null;
+      const j = f.kind === 'move' ? judge(e) : null;
+      const col = f.kind === 'undo' || (j && j.k === 'caught') ? '#e0453a' : j && j.k === 'lie' ? '#a55cf0' : '#ffaa00';
+      const arrow = (a, b, dashed) => {
+        const p = sqXY(a);
+        const q = sqXY(b);
+        const x1 = p.c + 0.5, y1 = p.r + 0.5, x2 = q.c + 0.5, y2 = q.r + 0.5;
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+        const ex = x2 - ux * 0.38, ey = y2 - uy * 0.38;
+        const nx = -uy, ny = ux;
+        svg.innerHTML += `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width=".2" stroke-linecap="round" opacity=".85" ${dashed ? 'stroke-dasharray=".25 .2"' : ''}/>`
+          + `<polygon points="${x2 - ux * 0.08},${y2 - uy * 0.08} ${ex + nx * 0.27},${ey + ny * 0.27} ${ex - nx * 0.27},${ey - ny * 0.27}" fill="${col}" opacity=".85"/>`;
+      };
+      const badge = (sq, sym, k, title) => {
+        const { c, r } = sqXY(sq);
+        const b = document.createElement('div');
+        b.className = 'rvbadge ' + k;
+        b.textContent = sym;
+        b.title = title;
+        b.style.left = (c + 1) * 12.5 + '%';
+        b.style.top = r * 12.5 + '%';
+        $('boardwrap').append(b);
+      };
+      if (f.kind === 'move') {
+        arrow(f.from, f.to);
+        if (j) badge(f.to, j.sym, j.k, j.label);
+      } else if (f.kind === 'undo') {
+        arrow(f.to, f.from, true);
+        badge(f.from, '↩', 'caught', 'Move undone');
+      } else if (f.kind === 'take') {
+        badge(f.square, '💥', 'caught', 'Piece taken after an all in');
+      }
+    }
+
+    function showFrame(i, animate) {
+      const f = S.history[i];
+      const prev = S.history[i - 1];
+      pos = parseFen(f.fen);
+      rvMove = f.kind === 'move' || f.kind === 'undo' ? { from: f.from, to: f.to } : f.kind === 'take' ? { from: f.square, to: f.square } : null;
+      let anims = [];
+      if (animate && f.kind === 'move') anims = withCastle(f.from, f.to);
+      if (animate && f.kind === 'undo') anims = withCastle(f.to, f.from);
+      placePieces(anims, null);
+      paintSquares();
+      drawAnnot(f);
+      if (animate && f.kind === 'take' && prev) explodePiece(f.square, f.piece, f.color);
+    }
+
+    function goFrame(i) {
+      if (!S || !S.history || i == null) return;
+      i = Math.max(0, Math.min(S.history.length - 1, i));
+      const step = rv != null && i === rv + 1;
+      rv = i;
+      showFrame(i, step);
+      if (step && S.history[i].kind === 'move') sfx.move();
+      renderMoves();
+      renderReview();
+    }
+
+    function renderReview() {
+      const box = $('review');
+      const on = !!(S.result && S.history);
+      box.hidden = !on;
+      if (!on) return;
+      const i = rv == null ? S.history.length - 1 : rv;
+      $('rvText').textContent = frameText(i);
+      $('rvPos').textContent = `${i} / ${S.history.length - 1}`;
+      const e = S.log;
+      const lies = e.filter((x) => x.card && x.card !== 'w' && x.card !== x.piece);
+      const sum = ['w', 'b'].map((c) => {
+        const mine = lies.filter((x) => x.color === c);
+        const caught = mine.filter((x) => x.status === 'caught').length;
+        return `${COLOR(c)}: ${mine.length} lie${mine.length === 1 ? '' : 's'}, ${caught} caught`;
+      });
+      $('rvSum').textContent = sum.join(' · ');
+      box.querySelector('[data-rv="first"]').disabled = box.querySelector('[data-rv="prev"]').disabled = i <= 0;
+      box.querySelector('[data-rv="last"]').disabled = box.querySelector('[data-rv="next"]').disabled = i >= S.history.length - 1;
+    }
+    $('review').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rv]');
+      if (!b || !S.history) return;
+      const cur = rv == null ? S.history.length - 1 : rv;
+      const to = { first: 0, prev: cur - 1, next: cur + 1, last: S.history.length - 1 }[b.dataset.rv];
+      goFrame(to);
+    });
 
     function renderStatus() {
       const st = $('status');
@@ -990,7 +1150,7 @@
       const title = !w ? 'Draw' : playing ? (w === me ? 'You won!' : 'You lost') : (w === 'w' ? 'White' : 'Black') + ' wins';
       const asked = rematch.includes(me);
       const theyAsked = rematch.some((c) => c !== me);
-      box.innerHTML = `<h2></h2><p></p><div class="btns">${playing ? `<button class="btn" id="rematchBtn" type="button" ${asked ? 'disabled' : ''}>${asked ? 'Rematch asked' : theyAsked ? 'Accept rematch' : 'Rematch'}</button>` : ''}<button class="btn grey" id="viewBtn" type="button">View board</button><a class="btn grey" href="/" style="text-decoration:none;display:inline-grid;place-items:center">New game</a></div>`;
+      box.innerHTML = `<h2></h2><p></p><div class="btns">${playing ? `<button class="btn" id="rematchBtn" type="button" ${asked ? 'disabled' : ''}>${asked ? 'Rematch asked' : theyAsked ? 'Accept rematch' : 'Rematch'}</button>` : ''}<button class="btn grey" id="viewBtn" type="button">Review game</button><a class="btn grey" href="/" style="text-decoration:none;display:inline-grid;place-items:center">New game</a></div>`;
       box.querySelector('h2').textContent = title;
       box.querySelector('p').textContent = S.result.reason + (playing ? '. Colors swap on a rematch.' : '');
       box.hidden = false;
@@ -998,6 +1158,7 @@
       $('viewBtn').addEventListener('click', () => {
         resultHidden = true;
         box.hidden = true;
+        goFrame(S.history ? 1 : null);
       });
     }
 
@@ -1041,8 +1202,14 @@
         if (pos[ev.move.to]) fadeSq = ev.move.to;
       }
       skipAnim = null;
-      placePieces(anims, fadeSq);
-      paintSquares();
+      if (!S.result || !S.history) rv = null;
+      else if (rv == null && !prevResult && ev) rv = S.history.length - 1;
+      if (rv != null) showFrame(rv, false);
+      else {
+        placePieces(anims, fadeSq);
+        paintSquares();
+        drawAnnot(null);
+      }
       renderHand(ev, firstLoad);
 
       const top = me === 'b' ? 'w' : 'b';
@@ -1063,6 +1230,7 @@
       $('tcinfo').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + (S.hard ? ' · Hard mode' : '');
       $('invite').querySelector('p').textContent = (S.clock ? tcLabel(S.clock.base, S.clock.inc) : 'No clock') + '. The game starts when they open it.';
       renderMoves();
+      renderReview();
       renderLedger();
       renderStatus();
       renderResult();
@@ -1177,6 +1345,11 @@
     $('shareBtn').addEventListener('click', copyLink);
     addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && selSq) select(null);
+      if (S && S.result && S.history && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key) && !e.target.closest('input')) {
+        e.preventDefault();
+        const cur = rv == null ? S.history.length - 1 : rv;
+        goFrame({ ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: 0, End: S.history.length - 1 }[e.key]);
+      }
     });
   }
 }

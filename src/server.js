@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
@@ -7,7 +8,11 @@ const { Game, other, normTime } = require('./game');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, '..', 'public');
-const ROOM_TTL = 1000 * 60 * 60 * 24; // drop rooms idle for a day
+const ROOM_TTL = 1000 * 60 * 60 * 24 * 7; // drop rooms idle for a week
+// Games are saved here so they survive restarts and redeploys. On Railway
+// this is a mounted volume.
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+const SAVE_FILE = path.join(DATA_DIR, 'rooms.json');
 
 const app = express();
 app.use(express.static(PUBLIC));
@@ -18,6 +23,63 @@ app.get('/health', (req, res) => res.send('ok'));
 const rooms = new Map();
 const newId = (n) => crypto.randomBytes(n).toString('base64url');
 
+// ----- saving -----
+
+function snapshot() {
+  const out = [];
+  for (const [id, r] of rooms) {
+    out.push({ id, time: r.time, hard: r.hard, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
+  }
+  return JSON.stringify({ v: 1, savedAt: Date.now(), rooms: out });
+}
+
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = SAVE_FILE + '.tmp';
+    fs.writeFileSync(tmp, snapshot());
+    fs.renameSync(tmp, SAVE_FILE);
+  } catch (err) {
+    console.error('Could not save games:', err.message);
+  }
+}
+
+let saveTimer = null;
+function save() {
+  if (!saveTimer) saveTimer = setTimeout(saveNow, 300);
+}
+
+function load() {
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
+  } catch {
+    return;
+  }
+  for (const r of data.rooms || []) {
+    try {
+      const room = makeRoom(r.time, r.hard);
+      room.game = Game.fromJSON(r.game);
+      room.seats = r.seats;
+      room.touched = r.touched;
+      room.rematch = new Set(r.rematch);
+      rooms.set(r.id, room);
+    } catch (err) {
+      console.error('Could not load game', r.id, err.message);
+    }
+  }
+  console.log(`Loaded ${rooms.size} saved game(s)`);
+}
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    saveNow();
+    process.exit(0);
+  });
+}
+
 app.post('/api/new', (req, res) => {
   let id;
   do id = newId(4).replace(/[-_]/g, 'x'); while (rooms.has(id));
@@ -26,6 +88,7 @@ app.post('/api/new', (req, res) => {
   const time = t ? normTime({ base: Number(t.base) * 60000, inc: Number(t.inc) * 1000 }) : null;
   const hard = !!(req.body && req.body.hard === true);
   rooms.set(id, makeRoom(time, hard));
+  save();
   res.json({ id });
 });
 
@@ -67,6 +130,7 @@ function watchClock(room) {
 
 function broadcast(room) {
   watchClock(room);
+  save();
   const online = { w: false, b: false };
   for (const ws of room.sockets) if (ws.color === 'w' || ws.color === 'b') online[ws.color] = true;
   const players = {
@@ -206,7 +270,15 @@ setInterval(() => {
     ws.ping();
   }
   const now = Date.now();
-  for (const [id, room] of rooms) if (!room.sockets.size && now - room.touched > ROOM_TTL) rooms.delete(id);
+  for (const [id, room] of rooms) {
+    if (!room.sockets.size && now - room.touched > ROOM_TTL) {
+      rooms.delete(id);
+      save();
+    }
+  }
 }, 30000);
+
+load();
+for (const room of rooms.values()) watchClock(room);
 
 server.listen(PORT, () => console.log(`Chess Deck listening on :${PORT}`));
