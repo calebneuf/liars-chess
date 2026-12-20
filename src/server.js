@@ -125,8 +125,8 @@ function load() {
     return;
   }
   for (const r of data.rooms || []) {
-    // Games from the old card-penalty mode are not carried over.
-    if (r.mode !== 'lives') continue;
+    // Games saved by the old card-penalty engine (save version 1) are not carried over.
+    if (!r.game || r.game.v !== 2) continue;
     try {
       const room = makeRoom(r.time, r.hard, r.openSpec);
       room.game = Game.fromJSON(r.game);
