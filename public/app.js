@@ -366,6 +366,48 @@
         setXY(el, to);
       }
     }
+    // A piece lost to an all in: its square flashes red three times, then
+    // the piece blows apart. The real piece is already gone from the
+    // position; a stand-in plays the scene in its own layer on the board.
+    function explodePiece(sq, type, color) {
+      const sqBox = sqEl[sq];
+      if (!sqBox) return;
+      const layer = document.createElement('div');
+      layer.className = 'boomlayer';
+      const ghost = document.createElement('div');
+      ghost.className = `pc pc-${color}${okType(type)} doomed`;
+      setXY(ghost, sq);
+      layer.append(ghost);
+      boardEl.append(layer);
+      sqBox.classList.add('doom');
+      [0, 300, 600].forEach((t, i) => setTimeout(() => tone(220 - i * 30, 0.09, 'square', 0.08), t));
+      setTimeout(() => {
+        sqBox.classList.remove('doom');
+        const { c, r } = sqXY(sq);
+        const burst = document.createElement('div');
+        burst.className = 'burst';
+        burst.style.left = (c + 0.5) * 12.5 + '%';
+        burst.style.top = (r + 0.5) * 12.5 + '%';
+        const colors = ['#ff5a4a', '#ffb02e', '#ffe08a', '#fff', color === 'w' ? '#f4f4f0' : '#3a3836'];
+        for (let i = 0; i < 18; i++) {
+          const bit = document.createElement('i');
+          const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.4;
+          const dist = 40 + Math.random() * 70;
+          bit.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+          bit.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
+          bit.style.background = colors[i % colors.length];
+          bit.style.animationDelay = Math.random() * 60 + 'ms';
+          burst.append(bit);
+        }
+        layer.append(burst);
+        ghost.classList.add('blown');
+        sfx.capture();
+        tone(70, 0.4, 'sawtooth', 0.12, 0.4);
+        restart($('boardwrap'), 'jolt');
+        setTimeout(() => layer.remove(), 900);
+      }, 900);
+    }
+
     // A king moving two files is castling: slide the rook too.
     function withCastle(from, to) {
       const out = [[from, to]];
@@ -1060,8 +1102,7 @@
         toast(ev.by === me ? 'You folded and lose 2 cards. The move stands.' : 'They folded and lose 2 cards. Your secret is safe.');
       }
       if (ev && ev.type === 'take') {
-        sfx.bluff();
-        restart($('boardwrap'), 'shake');
+        explodePiece(ev.square, ev.piece, ev.from);
         const nm = NAMES[okType(ev.piece)].toLowerCase();
         toast(ev.by === me ? `You took their ${nm}.` : `They took your ${nm}.`);
       }
@@ -1079,10 +1120,11 @@
         const a = ev.audit;
         const mine = a.color === me;
         const whose = mine ? 'Your' : a.color === 'w' ? "White's" : "Black's";
+        // A quiet riffle of the deck pile, no stamp or shake.
         setTimeout(() => {
-          stamp('RESHUFFLE', a.lies ? false : true);
-          if (a.lies) { sfx.bluff(); restart($('boardwrap'), 'shake'); } else sfx.honest();
-        }, 650);
+          if (mine) restart($('deck'), 'riffle');
+          [0, 1, 2, 3].forEach((i) => sfx.deal(i));
+        }, 500);
         const lies = a.lies ? `${a.lies} uncaught lie${a.lies > 1 ? 's' : ''} found` : 'no lies found';
         const cost = a.cost ? (mine ? `, you lose ${a.cost} card${a.cost > 1 ? 's' : ''}` : `, they lose ${a.cost} card${a.cost > 1 ? 's' : ''}`) : '';
         toast(`Deck refreshed! ${whose} old cards flipped face-up: ${lies}${cost}. Check the move list.`);

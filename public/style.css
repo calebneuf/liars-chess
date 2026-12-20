@@ -390,3 +390,42 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
   content: "ALL IN"; position: absolute; right: -14px; top: -10px; z-index: 4; background: var(--red); color: #fff;
   font-weight: 900; font-size: 12px; border-radius: 999px; padding: 2px 7px; animation: pop .35s var(--spring) both;
 }
+
+/* ---------- piece lost to an all in ---------- */
+.boomlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.boomlayer .pc { position: absolute; }
+.sq.doom::before {
+  content: ""; position: absolute; inset: 0; background: #ff2a1a; z-index: 1;
+  animation: doomflash .3s steps(1, end) 3;
+}
+@keyframes doomflash { 0% { opacity: .85; } 50% { opacity: 0; } }
+.pc.doomed { animation: doomshake .9s ease-in both; }
+@keyframes doomshake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -2px 1px; } 40% { translate: 2px -1px; } 60% { translate: -3px 0; } 80% { translate: 3px 1px; }
+}
+.pc.doomed.blown { animation: blown .35s ease-out forwards; }
+@keyframes blown { 0% { scale: 1; opacity: 1; filter: brightness(3) sepia(1) saturate(6) hue-rotate(-30deg); } 100% { scale: 1.9; opacity: 0; filter: brightness(4); } }
+.burst { position: absolute; width: 0; height: 0; }
+.burst::before {
+  content: ""; position: absolute; left: calc(var(--bs) / -16); top: calc(var(--bs) / -16);
+  width: calc(var(--bs) / 8); height: calc(var(--bs) / 8); border-radius: 50%;
+  background: radial-gradient(circle, #fff 0, #ffd24a 35%, #ff4a2a 60%, transparent 70%);
+  animation: flashring .45s ease-out forwards;
+}
+@keyframes flashring { from { scale: .3; opacity: 1; } to { scale: 2.6; opacity: 0; } }
+.burst i { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 2px; animation: shard .7s cubic-bezier(.15,.7,.3,1) forwards; }
+@keyframes shard { from { transform: translate(0, 0) rotate(0); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(260deg); opacity: 0; } }
+.jolt { animation: jolt .3s both; }
+@keyframes jolt { 25% { translate: -4px 2px; } 50% { translate: 4px -2px; } 75% { translate: -2px 1px; } }
+
+/* ---------- reshuffle: the deck pile riffles ---------- */
+.deck.riffle .cardback:nth-child(1) { animation: riffleA .7s var(--spring); }
+.deck.riffle .cardback:nth-child(2) { animation: riffleB .7s var(--spring); }
+.deck.riffle .cardback:nth-child(3) { animation: riffleC .7s var(--spring); }
+@keyframes riffleA { 40% { translate: -14px -6px; rotate: -10deg; } }
+@keyframes riffleB { 40% { translate: 14px -10px; rotate: 9deg; } }
+@keyframes riffleC { 40% { translate: 0 -16px; } }
+@media (prefers-reduced-motion: reduce) {
+  .pc.doomed, .burst i, .burst::before, .jolt, .deck.riffle .cardback { animation: none !important; }
+}
