@@ -292,48 +292,18 @@ test('a flipped card counts as what it really was', () => {
   assert.strictEqual(l.rows.find((r) => r.type === 'n').used, 0);
 });
 
-test('the audit flips the discard pile and charges uncaught lies', () => {
+test('a reshuffle refills the deck and costs nothing, bluffs stay secret', () => {
   const g = new Game();
-  // Empty White's draw pile so the next refill triggers an audit.
-  const d = g.decks.w;
-  d.draw = [];
-  d.discard = [
-    { card: { id: 1, type: 'q' }, entry: { piece: 'p', san: 'e4', revealed: false } }, // uncaught lie
-    { card: { id: 2, type: 'r' }, entry: { piece: 'n', san: 'Nf3', revealed: false } }, // uncaught lie
-    { card: { id: 3, type: 'n' }, entry: { piece: 'n', san: 'Nc3', revealed: false } }, // honest
-    { card: { id: 4, type: 'b' }, entry: { piece: 'p', san: 'd4', revealed: true } }, // already caught
-    ...Array.from({ length: 6 }, (_, i) => ({ card: { id: 10 + i, type: 'p' }, entry: null })),
-  ];
-  g.play('w', g.hands.w[0].id, 'e2', 'e4');
-  const a = g.event.audit;
-  assert.ok(a, 'an audit happened');
-  assert.strictEqual(a.lies, 2);
-  assert.strictEqual(a.cost, 2);
-  assert.strictEqual(g.hands.w.length, 3, 'refilled to 5, then lost 2');
-  assert.strictEqual(g.decks.w.cycle, 2);
-  assert.ok(d.discard.length === 2, 'the 2 lost cards start the new discard pile');
-});
-
-test('the audit cost is capped at 3', () => {
-  const g = new Game();
-  const d = g.decks.w;
-  d.draw = [];
-  d.discard = Array.from({ length: 8 }, (_, i) => ({ card: { id: i + 1, type: 'q' }, entry: { piece: 'p', san: 'x', revealed: false } }));
-  g.play('w', g.hands.w[0].id, 'e2', 'e4');
-  assert.strictEqual(g.event.audit.lies, 8);
-  assert.strictEqual(g.event.audit.cost, 3);
-});
-
-test('audited cards become visible to the opponent', () => {
-  const g = new Game();
-  g.play('w', give(g, 'w', 'q'), 'e2', 'e4');
+  g.play('w', give(g, 'w', 'q'), 'e2', 'e4'); // an uncaught lie
   g.accept('b');
-  assert.strictEqual(g.view('b').log[0].card, null);
   g.decks.w.draw = [];
   g.play('b', give(g, 'b', 'p'), 'e7', 'e5');
-  g.play('w', g.hands.w[0].id, 'd2', 'd4'); // needs a draw: triggers the audit
-  assert.strictEqual(g.view('b').log[0].card, 'q');
-  assert.strictEqual(g.view('b').log[0].audited, true);
+  const cycle = g.decks.w.cycle;
+  g.play('w', g.hands.w[0].id, 'd2', 'd4'); // needs a draw: reshuffles
+  assert.ok(g.event.reshuffled, 'reshuffled');
+  assert.strictEqual(g.decks.w.cycle, cycle + 1);
+  assert.strictEqual(g.hands.w.length, 5, 'full hand, no penalty');
+  assert.strictEqual(g.view('b').log[0].card, null, 'the bluff stays hidden');
 });
 
 // ----- what each seat sees -----

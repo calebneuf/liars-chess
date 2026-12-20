@@ -736,7 +736,7 @@
           const from = el.querySelector('.face').getBoundingClientRect();
           el.remove();
           flyCard(from, slotEl.getBoundingClientRect(), faceHTML(el.dataset.type, me), () => renderSlot());
-        } else if (ev && ((ev.lost && ev.lost.includes(id)) || (ev.audit && ev.audit.lost && ev.audit.lost.includes(id)))) {
+        } else if (ev && ((ev.lost && ev.lost.includes(id)) || false)) {
           burn(el);
         } else {
           el.remove();
@@ -1501,8 +1501,8 @@
       if (ev && ev.type === 'backoff') {
         toast(ev.by === me ? 'You backed off and lose a card. The move stands.' : 'They backed off and lose a card. Your secret is safe.');
       }
-      if (ev && ev.type === 'play' && ev.audit) {
-        const a = ev.audit;
+      if (ev && ev.type === 'play' && ev.reshuffled) {
+        const a = ev.reshuffled;
         const mine = a.color === me;
         const whose = mine ? 'Your' : a.color === 'w' ? "White's" : "Black's";
         // A quiet riffle of the deck pile, no stamp or shake.
@@ -1510,9 +1510,7 @@
           if (mine) restart($('deck'), 'riffle');
           [0, 1, 2, 3].forEach((i) => sfx.deal(i));
         }, 500);
-        const lies = a.lies ? `${a.lies} uncaught lie${a.lies > 1 ? 's' : ''} found` : 'no lies found';
-        const cost = a.cost ? (mine ? `, you lose ${a.cost} card${a.cost > 1 ? 's' : ''}` : `, they lose ${a.cost} card${a.cost > 1 ? 's' : ''}`) : '';
-        toast(`Deck refreshed! ${whose} old cards flipped face-up: ${lies}${cost}. Check the move list.`);
+        toast(`Deck refreshed! ${whose} used cards are shuffled back in. The claim count starts over.`);
       }
       if (ev && ev.type === 'drawOffer' && ev.by !== me) toast('Your opponent offers a draw.');
       if (ev && ev.type === 'drawDeclined') toast('Draw declined.');

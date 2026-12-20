@@ -15,7 +15,6 @@ const DOUBTER_LOSES = 1; // doubted an honest card
 const BACK_OFF_LOSES = 1; // backed off after a double
 const FOLD_LOSES = 2; // folded against an all in
 const ALLIN_NO_PIECE_LOSES = 4; // all in lost with only a king left: cards instead
-const AUDIT_CAP = 3; // most cards one audit can cost
 
 let nextCardId = 0;
 const other = (c) => (c === 'w' ? 'b' : 'w');
@@ -101,20 +100,11 @@ class Game {
     return c;
   }
 
-  // When the draw pile runs out, the discard pile is audited: flipped
-  // face-up, and every bluff in it that nobody caught costs its owner a card
-  // (at most AUDIT_CAP). Then it is shuffled into a new draw pile.
-  audit(color) {
+  // When the draw pile runs out, the discard pile is shuffled into a new
+  // draw pile. Cards stay face-down: a bluff that got away stays secret.
+  reshuffle(color) {
     const d = this.decks[color];
-    const lies = d.discard.filter((x) => x.entry && !x.entry.revealed && !isHonest(x.card.type, x.entry.piece));
-    for (const x of d.discard) if (x.entry) x.entry.audited = true;
-    const result = {
-      color,
-      cycle: d.cycle,
-      cards: d.discard.filter((x) => x.entry).map((x) => ({ card: x.card.type, claim: x.entry.piece, san: x.entry.san })),
-      lies: lies.length,
-      cost: Math.min(lies.length, AUDIT_CAP),
-    };
+    const result = { color, cycle: d.cycle };
     d.draw = shuffle(d.discard.map((x) => x.card));
     d.discard = [];
     d.cycle++;
@@ -123,19 +113,18 @@ class Game {
 
   fill(color, size = HAND) {
     const drew = [];
-    let audit = null;
+    let reshuffled = null;
     const d = this.decks[color];
     while (this.hands[color].length < size) {
       if (!d.draw.length) {
         if (!d.discard.length) break;
-        audit = this.audit(color);
+        reshuffled = this.reshuffle(color);
       }
       const card = d.draw.pop();
       this.hands[color].push(card);
       drew.push(card.id);
     }
-    if (audit && audit.cost) audit.lost = this.loseCards(color, audit.cost).map((c) => c.id);
-    return { drew, audit };
+    return { drew, reshuffled };
   }
 
   // Penalties take random cards from a hand, but never the last one.
@@ -293,7 +282,7 @@ class Game {
     };
     this.log.push(entry);
     this.frames.push({ kind: 'move', fen: this.chess.fen(), from: move.from, to: move.to, entry: this.log.length - 1, hands: heldBefore, played: idx });
-    const { drew, audit } = this.fill(color);
+    const { drew, reshuffled } = this.fill(color);
     this.pending = { by: color, card, move, wasInCheck, entry, stage: 'open' };
     this.lastMove = { from: move.from, to: move.to };
     this.drawOffer = null;
@@ -302,7 +291,7 @@ class Game {
       if (this.started) this.clock[color] += this.tc.inc;
       this.started = true;
     }
-    this.bump({ type: 'play', by: color, cardId: card.id, drew, audit, move: { from: move.from, to: move.to } });
+    this.bump({ type: 'play', by: color, cardId: card.id, drew, reshuffled, move: { from: move.from, to: move.to } });
   }
 
   resolveAccept() {
