@@ -397,6 +397,7 @@
       return sqAt(c, r);
     }
     function buildBoard() {
+      if ($('marks')) setTimeout(drawMarks);
       orient = flipped();
       boardEl.innerHTML = '';
       for (let r = 0; r < 8; r++) {
@@ -542,6 +543,70 @@
     }
 
     // ----- pointer: click or drag pieces -----
+    // ----- your own marks: right-click a square to highlight it, right-drag
+    // to draw an arrow (Shift green, Ctrl red, Alt blue). Left click clears.
+    // Only you see them.
+    const marks = { sq: new Map(), arrows: new Map() };
+    let markFrom = null;
+    const MARK_COLORS = { orange: '#ffaa00', green: '#15781b', red: '#e0453a', blue: '#3a78c9' };
+    const markColor = (e) => (e.shiftKey ? 'green' : e.ctrlKey || e.metaKey ? 'red' : e.altKey ? 'blue' : 'orange');
+    function drawMarks() {
+      let svg = $('marks');
+      if (!svg) {
+        svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.id = 'marks';
+        svg.setAttribute('viewBox', '0 0 8 8');
+        $('boardwrap').append(svg);
+      }
+      let out = '';
+      // Square highlights go on the squares themselves, under the pieces.
+      for (const [sq, el] of Object.entries(sqEl)) {
+        el.classList.remove('mk-orange', 'mk-green', 'mk-red', 'mk-blue');
+        const col = marks.sq.get(sq);
+        if (col) el.classList.add('mk-' + col);
+      }
+      for (const [key, col] of marks.arrows) {
+        const [a, b] = key.split('-');
+        const p = sqXY(a), q = sqXY(b);
+        const x1 = p.c + 0.5, y1 = p.r + 0.5, x2 = q.c + 0.5, y2 = q.r + 0.5;
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+        const ex = x2 - ux * 0.38, ey = y2 - uy * 0.38, nx = -uy, ny = ux;
+        const fill = MARK_COLORS[col];
+        out += `<line x1="${x1 + ux * 0.2}" y1="${y1 + uy * 0.2}" x2="${ex}" y2="${ey}" stroke="${fill}" stroke-width=".18" opacity=".8"/>`
+          + `<polygon points="${x2 - ux * 0.05},${y2 - uy * 0.05} ${ex + nx * 0.25},${ey + ny * 0.25} ${ex - nx * 0.25},${ey - ny * 0.25}" fill="${fill}" opacity=".8"/>`;
+      }
+      svg.innerHTML = out;
+    }
+    function clearMarks() {
+      if (!marks.sq.size && !marks.arrows.size) return;
+      marks.sq.clear();
+      marks.arrows.clear();
+      drawMarks();
+    }
+    boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
+    $('boardwrap').addEventListener('contextmenu', (e) => e.preventDefault());
+    boardEl.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) {
+        markFrom = sqFromPoint(e.clientX, e.clientY);
+        return;
+      }
+      if (e.button === 0) clearMarks();
+    }, true);
+    addEventListener('pointerup', (e) => {
+      if (e.button !== 2 || !markFrom) return;
+      const to = sqFromPoint(e.clientX, e.clientY);
+      const from = markFrom;
+      markFrom = null;
+      if (!to) return;
+      const col = markColor(e);
+      const map = from === to ? marks.sq : marks.arrows;
+      const key = from === to ? to : from + '-' + to;
+      if (map.get(key) === col) map.delete(key);
+      else map.set(key, col);
+      drawMarks();
+    });
+
     boardEl.addEventListener('pointerdown', (e) => {
       if (!S || e.button > 0) return;
       const sq = sqFromPoint(e.clientX, e.clientY);
