@@ -124,6 +124,15 @@ wss.on('connection', (ws) => {
         case 'backoff':
           g.backOff(c);
           break;
+        case 'allin':
+          g.allIn(c);
+          break;
+        case 'fold':
+          g.fold(c);
+          break;
+        case 'take':
+          g.takePiece(c, String(msg.square || ''));
+          break;
         case 'resign':
           g.resign(c);
           break;

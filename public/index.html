@@ -85,16 +85,17 @@
 <div id="toast" class="toast" role="status"></div>
 <template id="rulesTpl">
   <ol class="steps">
-    <li><b>Your deck.</b> 17 cards: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen, 1 king and 1 wild that counts as any piece. You hold 5 (White starts with 4). Losing a piece does not take its cards out of your deck.</li>
+    <li><b>Your deck.</b> 19 cards: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen, 2 kings and 2 wilds that count as any piece. You hold 5 (White starts with 4). Losing a piece does not take its cards out of your deck.</li>
     <li><b>Turn.</b> Pick a card, then make any legal chess move. The card goes on the table face-down. Then you draw back up to 5.</li>
     <li><b>Bluff.</b> The card does not have to match the piece you moved. Your opponent sees the move, not the card.</li>
     <li><b>Doubt.</b> Before replying, your opponent may doubt your card. You then flip it, or <b>double</b>. A lie gets the move undone, you lose the turn and 2 random cards. An honest card costs the doubter 1 random card.</li>
     <li><b>Double.</b> If you double, the doubter calls or backs off. Call: the card flips and the loser pays double (4 cards for a liar, 2 for a wrong doubter). Back off: the doubter loses 1 card, the move stands and the card stays secret.</li>
-    <li><b>Count the claims.</b> Between reshuffles each card is played at most once, so nobody can honestly make 3 knight moves or 2 queen moves. The ledger counts every player's claims. One extra could be the wild; past that, someone lied. In <b>hard mode</b> the ledger is hidden and you count in your head.</li>
-    <li><b>Audit.</b> When your draw pile runs out, your discard pile is flipped face-up before it is reshuffled. Each bluff in it that nobody caught costs you 1 card (3 at most).</li>
+    <li><b>All in.</b> Instead of doubling you can go all in. The doubter calls or folds. Call: the card flips, a lie is undone, and the loser gives up one piece of the winner's choice (never the king). Fold: the doubter loses 2 cards, the move stands and the card stays secret.</li>
+    <li><b>Count the claims.</b> Between reshuffles each card is played at most once, so nobody can honestly make 3 knight moves or 2 queen moves. The ledger counts every player's claims. Up to two extra could be the wilds; past that, someone lied. In <b>hard mode</b> the ledger is hidden and you count in your head.</li>
+    <li><b>Reshuffle.</b> When your draw pile runs out, your deck is refreshed: your used cards are flipped face-up, then shuffled back in. Each bluff in it that nobody caught costs you 1 card (3 at most).</li>
     <li><b>Out of check.</b> If you bluff your way out of check and get caught, your king falls and you lose.</li>
-    <li><b>Clock.</b> With a time control, the player to move is on the clock, including while deciding to doubt. The increment is added after each card you play. Run out and you lose, unless your opponent cannot mate: then it is a draw.</li>
-    <li><b>Everything else is chess.</b> Checkmate, stalemate, castling, en passant, promotion, threefold repetition and the 50-move rule all apply. A move counts once it is accepted, and replying with your own move accepts it.</li>
+    <li><b>Clock.</b> With a time control, the player to move is on the clock, including while deciding to doubt. Once a card is doubted, the clocks stop until it is settled: flipping, doubling, going all in, calling, folding and picking a piece are free. Your clock beeps at 20 seconds and ticks under 10. The increment is added after each card you play. Run out and you lose, unless your opponent cannot mate: then it is a draw.</li>
+    <li><b>Everything else is chess.</b> Checkmate, stalemate, castling, en passant, promotion, threefold repetition and the 50-move rule all apply. There is no accept button: if you don't doubt, just play your move.</li>
   </ol>
 </template>
 <script src="/app.js"></script>

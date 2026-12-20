@@ -6,13 +6,15 @@ const { Chess } = require('chess.js');
 const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king', w: 'wild' };
 // Each player's deck matches a starting army, plus one wild card that
 // counts as any piece. Losing a piece does not take its cards out.
-const DECK = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1, w: 1 };
+const DECK = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 2, w: 2 };
 const PIECES = ['p', 'n', 'b', 'r', 'q', 'k'];
 const HAND = 5;
 const WHITE_START = 4; // White moves first, so White starts one card short.
 const LIAR_LOSES = 2; // caught bluffing
 const DOUBTER_LOSES = 1; // doubted an honest card
 const BACK_OFF_LOSES = 1; // backed off after a double
+const FOLD_LOSES = 2; // folded against an all in
+const ALLIN_NO_PIECE_LOSES = 4; // all in lost with only a king left: cards instead
 const AUDIT_CAP = 3; // most cards one audit can cost
 
 let nextCardId = 0;
@@ -62,7 +64,11 @@ class Game {
     //   open       the opponent may accept (or reply) or doubt
     //   challenged doubted: the mover may flip the card or double
     //   doubled    the doubter may call (flip at double stakes) or back off
+    //   allin      the doubter may call (loser gives up a piece) or fold
     this.pending = null;
+    // After a called all in: the winner picks one of the loser's pieces.
+    // { by, from, squares }
+    this.picking = null;
     this.log = [];
     this.rep = new Map();
     this.result = null;
@@ -176,8 +182,15 @@ class Game {
   actor() {
     const p = this.pending;
     if (p && p.stage === 'challenged') return p.by;
-    if (p && p.stage === 'doubled') return other(p.by);
+    if (p && (p.stage === 'doubled' || p.stage === 'allin')) return other(p.by);
+    if (this.picking) return this.picking.by;
     return this.chess.turn();
+  }
+
+  // Bluff decisions (flip, double, all in, call, fold, picking a piece)
+  // are off the clock. Only real moves and the doubt itself cost time.
+  deciding() {
+    return !!this.picking || (!!this.pending && this.pending.stage !== 'open');
   }
 
   // ----- clocks -----
@@ -191,7 +204,7 @@ class Game {
   syncClock() {
     if (!this.clock) return;
     this.spend();
-    this.running = this.result || !this.started ? null : this.actor();
+    this.running = this.result || !this.started || this.deciding() ? null : this.actor();
   }
 
   timeLeft(color) {
@@ -217,6 +230,7 @@ class Game {
       : { winner: other(c), reason: 'Time out' };
     if (this.pending) this.pending.entry.status = 'accepted';
     this.pending = null;
+    this.picking = null;
     this.bump({ type: 'end' });
     return true;
   }
@@ -235,6 +249,7 @@ class Game {
     if (this.chess.turn() !== color) throw new Error('Not your turn.');
     if (this.pending && this.pending.by === color) throw new Error('Wait for your opponent.');
     if (this.pending && this.pending.stage !== 'open') throw new Error('Settle the doubt first.');
+    if (this.picking) throw new Error('Waiting for a piece to be taken.');
     const idx = this.hands[color].findIndex((c) => c.id === cardId);
     if (idx < 0) throw new Error('Pick a card from your hand first.');
 
@@ -305,7 +320,7 @@ class Game {
     if (!this.guard(color)) return;
     const p = this.pending;
     if (!p || p.by !== color || p.stage !== 'challenged') throw new Error('Nothing to flip.');
-    this.settle(false);
+    this.settle('flip');
   }
 
   double(color) {
@@ -317,11 +332,80 @@ class Game {
     this.bump({ type: 'double', by: color });
   }
 
+  allIn(color) {
+    if (!this.guard(color)) return;
+    const p = this.pending;
+    if (!p || p.by !== color || p.stage !== 'challenged') throw new Error('Nothing to go all in on.');
+    p.stage = 'allin';
+    p.entry.allin = true;
+    this.bump({ type: 'allin', by: color });
+  }
+
   call(color) {
     if (!this.guard(color)) return;
     const p = this.pending;
-    if (!p || p.by === color || p.stage !== 'doubled') throw new Error('Nothing to call.');
-    this.settle(true);
+    if (!p || p.by === color || (p.stage !== 'doubled' && p.stage !== 'allin')) throw new Error('Nothing to call.');
+    this.settle(p.stage === 'allin' ? 'allin' : 'double');
+  }
+
+  fold(color) {
+    if (!this.guard(color)) return;
+    const p = this.pending;
+    if (!p || p.by === color || p.stage !== 'allin') throw new Error('Nothing to fold.');
+    p.entry.status = 'folded';
+    const lost = this.loseCards(color, FOLD_LOSES);
+    this.discardPlayed(p);
+    this.pending = null;
+    this.checkEnd(this.countPosition());
+    this.bump({ type: 'fold', by: color, lost: lost.map((c) => c.id) });
+  }
+
+  // Pieces the winner of an all in may take: any of the loser's pieces but
+  // the king, as long as taking it does not leave the side that just moved
+  // (who is not to move) in check, which would be an illegal position.
+  takeable(loser) {
+    const ch = this.chess;
+    const idle = other(ch.turn());
+    const out = [];
+    for (const row of ch.board()) {
+      for (const sq of row) {
+        if (!sq || sq.color !== loser || sq.type === 'k') continue;
+        const t = new Chess(ch.fen());
+        t.remove(sq.square);
+        let king = null;
+        for (const r of t.board()) for (const q of r) if (q && q.type === 'k' && q.color === idle) king = q.square;
+        if (king && t.isAttacked(king, other(idle))) continue;
+        out.push(sq.square);
+      }
+    }
+    return out;
+  }
+
+  takePiece(color, square) {
+    if (!this.guard(color)) return;
+    const k = this.picking;
+    if (!k || k.by !== color) throw new Error('Nothing to take.');
+    if (!k.squares.includes(square)) throw new Error('Pick one of their highlighted pieces.');
+    const piece = this.chess.get(square);
+    const f = new Chess(this.chess.fen());
+    f.remove(square);
+    const parts = f.fen().split(' ');
+    parts[3] = '-';
+    this.chess.load(parts.join(' '));
+    this.picking = null;
+    if (k.entry) k.entry.took = { square, piece: piece.type, from: k.from };
+    this.checkEnd(this.countPosition());
+    this.bump({ type: 'take', by: color, square, piece: piece.type, from: k.from });
+  }
+
+  // After an all in is called and the position settled: the winner takes a
+  // piece, or, if the loser has none that can go, the loser pays in cards.
+  startPick(winner, loser, entry) {
+    if (this.result) return null;
+    const squares = this.takeable(loser);
+    if (!squares.length) return this.loseCards(loser, ALLIN_NO_PIECE_LOSES).map((c) => c.id);
+    this.picking = { by: winner, from: loser, squares, entry };
+    return null;
   }
 
   backOff(color) {
@@ -336,19 +420,28 @@ class Game {
     this.bump({ type: 'backoff', by: color, lost: lost.map((c) => c.id) });
   }
 
-  // Flip the card on the table. Doubled stakes double both penalties.
-  settle(doubled) {
+  // Flip the card on the table. Doubled stakes double both penalties; an
+  // all in costs the loser a piece of the winner's choosing instead.
+  settle(mode) {
     const p = this.pending;
     const doubter = other(p.by);
+    const doubled = mode === 'double';
+    const allin = mode === 'allin';
     const mult = doubled ? 2 : 1;
     const honest = isHonest(p.card.type, p.move.piece);
     p.entry.revealed = true;
     this.pending = null;
     this.discardPlayed(p);
-    const base = { type: 'doubt', by: doubter, honest, doubled, card: p.card, move: { from: p.move.from, to: p.move.to } };
+    const base = { type: 'doubt', by: doubter, honest, doubled, allin, card: p.card, move: { from: p.move.from, to: p.move.to } };
 
     if (honest) {
       p.entry.status = 'honest';
+      if (allin) {
+        this.checkEnd(this.countPosition());
+        const lost = this.startPick(p.by, doubter, p.entry);
+        this.bump({ ...base, lost: lost || [] });
+        return;
+      }
       const lost = this.loseCards(doubter, DOUBTER_LOSES * mult);
       this.checkEnd(this.countPosition());
       this.bump({ ...base, lost: lost.map((c) => c.id) });
@@ -372,6 +465,12 @@ class Game {
     if (doubter === 'w') f[5] = String(Number(f[5]) + 1);
     this.chess.load(f.join(' '));
     this.lastMove = null;
+    if (allin) {
+      this.checkEnd(this.countPosition());
+      const lost = this.startPick(doubter, p.by, p.entry);
+      this.bump({ ...base, lost: lost || [] });
+      return;
+    }
     const lost = this.loseCards(p.by, LIAR_LOSES * mult);
     this.checkEnd(this.countPosition());
     this.bump({ ...base, lost: lost.map((c) => c.id) });
@@ -380,6 +479,7 @@ class Game {
   resign(color) {
     if (this.result || (color !== 'w' && color !== 'b')) return;
     this.result = { winner: other(color), reason: 'Resignation' };
+    this.picking = null;
     this.bump({ type: 'end' });
   }
 
@@ -401,7 +501,7 @@ class Game {
   // What anyone can work out about a player's deck since their last
   // reshuffle. Each card can be played at most once between reshuffles, so a
   // player can make at most 2 knight claims, 1 queen claim and so on, plus
-  // one more claim of anything thanks to the wild card. Flipped cards count as
+  // two more claims of anything thanks to the two wild cards. Flipped cards count as
   // what they really were; unflipped claims count as what was claimed.
   ledger(color) {
     const cycle = this.decks[color].cycle;
@@ -421,7 +521,7 @@ class Game {
       cycle,
       rows,
       wildSeen: used.w,
-      // More claims than real cards: the wild can cover one, after that it
+      // More claims than real cards: the wilds left can cover that many, past that it
       // is certain that at least one unflipped claim was a lie.
       overBy: over,
       sureLie: over > wildLeft,
@@ -444,7 +544,7 @@ class Game {
     const turn = ch.turn();
     const mine = color === 'w' || color === 'b';
     const p = this.pending;
-    const canMove = mine && !this.result && turn === color && (!p || p.stage === 'open');
+    const canMove = mine && !this.result && turn === color && (!p || p.stage === 'open') && !this.picking;
     const legal = canMove
       ? ch.moves({ verbose: true }).map((m) => ({ from: m.from, to: m.to, piece: m.piece, promotion: m.promotion || null }))
       : [];
@@ -471,6 +571,7 @@ class Game {
           }
         : null,
       legal,
+      picking: this.picking ? { by: this.picking.by, from: this.picking.from, squares: this.picking.squares } : null,
       lastMove: this.lastMove,
       hard: this.hard,
       ledger: { w: this.ledgerView('w'), b: this.ledgerView('b') },
@@ -480,6 +581,8 @@ class Game {
         piece: e.piece,
         status: e.status,
         doubled: !!e.doubled,
+        allin: !!e.allin,
+        took: e.took || null,
         audited: e.audited,
         // A card is shown once it was flipped or audited, to the player who
         // played it, and to everyone when the game is over.
