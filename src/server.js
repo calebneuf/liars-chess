@@ -14,7 +14,39 @@ const ROOM_TTL = 1000 * 60 * 60 * 24 * 7; // drop rooms idle for a week
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const SAVE_FILE = path.join(DATA_DIR, 'rooms.json');
 
+// ----- limits, so a flood of junk games or messages can't take the server down -----
+const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+const LIMITS = {
+  rooms: num(process.env.MAX_ROOMS, 300), // games kept at once
+  saveBytes: num(process.env.MAX_SAVE_MB, 5) * 1024 * 1024, // size of the save file
+  newPerIp: num(process.env.MAX_NEW_PER_IP, 10), // games one address can make...
+  newWindow: 10 * 60000, // ...per 10 minutes
+  socketsPerIp: num(process.env.MAX_SOCKETS_PER_IP, 12),
+  sockets: num(process.env.MAX_SOCKETS, 600),
+  msgBurst: 20, // messages one connection may send in a burst...
+  msgPerSec: 4, // ...refilling at this rate
+  msgBytes: 2048,
+};
+// Behind Cloudflare the visitor's address is in CF-Connecting-IP. Only trust
+// it when told to (TRUST_CF=1), since anyone can send that header otherwise.
+const TRUST_CF = process.env.TRUST_CF === '1';
+function clientIp(req) {
+  const cf = TRUST_CF && req.headers['cf-connecting-ip'];
+  return String(cf || req.socket.remoteAddress || 'unknown');
+}
+const made = new Map(); // ip -> [times a game was made]
+function allowNewGame(ip) {
+  const now = Date.now();
+  const list = (made.get(ip) || []).filter((t) => now - t < LIMITS.newWindow);
+  if (list.length >= LIMITS.newPerIp) return false;
+  list.push(now);
+  made.set(ip, list);
+  return true;
+}
+const socketsByIp = new Map(); // ip -> open connections
+
 const app = express();
+app.disable('x-powered-by');
 app.use(express.static(PUBLIC));
 app.use(express.json({ limit: '1kb' }));
 app.get('/g/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
@@ -35,13 +67,28 @@ function snapshot() {
   return JSON.stringify({ v: 1, savedAt: Date.now(), rooms: out });
 }
 
+// Rooms nobody is connected to, oldest first: the ones to drop when full.
+function idleRooms() {
+  return [...rooms].filter(([, r]) => !r.sockets.size).sort((a, b) => a[1].touched - b[1].touched);
+}
+
 function saveNow() {
   clearTimeout(saveTimer);
   saveTimer = null;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
+    let data = snapshot();
+    // Keep the save small: drop the oldest idle games until it fits.
+    if (data.length > LIMITS.saveBytes) {
+      for (const [id] of idleRooms()) {
+        rooms.delete(id);
+        data = snapshot();
+        if (data.length <= LIMITS.saveBytes) break;
+      }
+      console.log(`Save over ${LIMITS.saveBytes} bytes: trimmed to ${rooms.size} game(s)`);
+    }
     const tmp = SAVE_FILE + '.tmp';
-    fs.writeFileSync(tmp, snapshot());
+    fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, SAVE_FILE);
   } catch (err) {
     console.error('Could not save games:', err.message);
@@ -88,6 +135,13 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 }
 
 app.post('/api/new', (req, res) => {
+  if (!allowNewGame(clientIp(req))) return res.status(429).json({ error: 'Too many new games. Wait a few minutes.' });
+  if (rooms.size >= LIMITS.rooms) {
+    // Make room by dropping the oldest game nobody is in.
+    const idle = idleRooms();
+    if (!idle.length) return res.status(503).json({ error: 'The server is full right now. Try again soon.' });
+    rooms.delete(idle[0][0]);
+  }
   let id;
   do id = newId(4).replace(/[-_]/g, 'x'); while (rooms.has(id));
   // body.time: { base: minutes, inc: seconds }, or null for no clock
@@ -162,7 +216,7 @@ app.get('/api/games', (req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: LIMITS.msgBytes });
 
 function cleanName(s) {
   return String(s || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) || null;
@@ -203,11 +257,28 @@ function broadcast(room) {
   }
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const ip = clientIp(req);
+  const mine = socketsByIp.get(ip) || 0;
+  if (mine >= LIMITS.socketsPerIp || wss.clients.size > LIMITS.sockets) {
+    ws.close(1013, 'Too many connections');
+    return;
+  }
+  socketsByIp.set(ip, mine + 1);
   ws.alive = true;
   ws.on('pong', () => (ws.alive = true));
+  // Token bucket: a burst of messages is fine, a steady flood is cut off.
+  let tokens = LIMITS.msgBurst;
+  let last = Date.now();
 
   ws.on('message', (raw) => {
+    const now = Date.now();
+    tokens = Math.min(LIMITS.msgBurst, tokens + ((now - last) / 1000) * LIMITS.msgPerSec);
+    last = now;
+    if (--tokens < 0) {
+      ws.close(1008, 'Too many messages');
+      return;
+    }
     let msg;
     try {
       msg = JSON.parse(raw);
@@ -266,6 +337,9 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
+    const n = (socketsByIp.get(ip) || 1) - 1;
+    if (n > 0) socketsByIp.set(ip, n);
+    else socketsByIp.delete(ip);
     if (ws.room) {
       ws.room.sockets.delete(ws);
       broadcast(ws.room);
@@ -308,6 +382,7 @@ setInterval(() => {
     ws.ping();
   }
   const now = Date.now();
+  for (const [ip, list] of made) if (!list.some((t) => now - t < LIMITS.newWindow)) made.delete(ip);
   for (const [id, room] of rooms) {
     if (!room.sockets.size && now - room.touched > ROOM_TTL) {
       rooms.delete(id);
@@ -319,4 +394,4 @@ setInterval(() => {
 load();
 for (const room of rooms.values()) watchClock(room);
 
-server.listen(PORT, () => console.log(`Liar's Chess listening on :${PORT}`));
+server.listen(PORT, () => console.log(`Liar's Chess listening on :${PORT}`, TRUST_CF ? '(behind Cloudflare)' : ''));

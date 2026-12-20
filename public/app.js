@@ -322,11 +322,12 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ time: v === 'none' ? null : { base, inc }, hard: $('hard').checked, spectators: spec, listed: $('listed').checked }),
         });
-        const { id } = await r.json();
-        location.href = '/g/' + encodeURIComponent(id);
-      } catch {
+        const body = await r.json();
+        if (!r.ok || !body.id) throw new Error(body.error || 'Could not start a game. Try again.');
+        location.href = '/g/' + encodeURIComponent(body.id);
+      } catch (err) {
         btn.disabled = false;
-        toast('Could not start a game. Try again.');
+        toast(err && err.message && !/fetch|JSON/i.test(err.message) ? err.message : 'Could not start a game. Try again.');
       }
     });
   }

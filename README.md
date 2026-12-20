@@ -54,7 +54,19 @@ runs the rules checks in `test/game.test.js`.
 
 ## Deploy
 
-Any Node host works. It listens on `PORT` and saves games to `DATA_DIR`. On Railway, connect the repo, add a volume, set `DATA_DIR` to its mount path and generate a domain.
+Any Node host works. It listens on `PORT` and saves games to `DATA_DIR`.
+
+With Docker:
+
+```
+docker build -t liars-chess .
+docker run -d --name liars-chess -p 8792:3000 -v /path/to/data:/data \
+  -e TRUST_CF=1 --cpus 1 --memory 256m --restart unless-stopped liars-chess
+```
+
+Set `TRUST_CF=1` only behind Cloudflare (a tunnel or the orange cloud), so limits use the visitor's real address.
+
+**Limits** (environment variables, defaults in brackets): `MAX_ROOMS` games kept at once (300; the oldest idle game is dropped to make room), `MAX_SAVE_MB` size of the save file (5; oldest idle games are dropped past it), `MAX_NEW_PER_IP` new games per address per 10 minutes (10), `MAX_SOCKETS_PER_IP` (12) and `MAX_SOCKETS` (600) open connections. Each connection may also send at most a burst of 20 messages, refilling at 4 a second, each under 2 KB; past that it is closed.
 
 ## Credits
 
