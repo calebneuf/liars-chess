@@ -190,6 +190,16 @@ class Game {
     return n;
   }
 
+  // A side on move with no cards and no deck left to draw from cannot play or
+  // give up, so it loses.
+  noCardsCheck() {
+    if (this.result || this.losing) return false;
+    const t = this.chess.turn();
+    if (this.hands[t].length) return false;
+    this.result = { winner: other(t), reason: 'No cards left' };
+    return true;
+  }
+
   checkEnd(repCount) {
     const ch = this.chess;
     if (ch.isCheckmate()) {
@@ -280,6 +290,7 @@ class Game {
     if (this.losing) throw new Error('Waiting for a card to be given up.');
     // A hand can be short after a reshuffle; draw up to it before the card pick.
     const early = this.fill(color);
+    if (this.noCardsCheck()) return this.bump({ type: 'accept', by: color });
     const idx = this.hands[color].findIndex((c) => c.id === cardId);
     if (idx < 0) throw new Error('Pick a card from your hand first.');
 
@@ -347,6 +358,8 @@ class Game {
     const p = this.pending;
     if (!p || p.by === color) throw new Error('Nothing to accept.');
     this.resolveAccept();
+    this.fill(color);
+    this.noCardsCheck();
     this.bump({ type: 'accept', by: color });
   }
 
@@ -415,6 +428,7 @@ class Game {
     if (L.entry) L.entry.lost = { color, card: card ? card.type : null };
     this.losing = null;
     this.fill(color);
+    this.noCardsCheck();
     if (this.lives[color] <= 0) this.result = { winner: other(color), reason: 'Out of lives' };
     this.bump({ type: 'giveup', by: color, card: card ? card.type : null, cardId: card ? card.id : null, lives: this.lives[color] });
   }

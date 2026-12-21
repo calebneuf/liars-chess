@@ -452,5 +452,12 @@ test('a short hand refills before the card pick when the deck has cards', () => 
   assert.doesNotThrow(() => g.play('w', spare.id, 'e2', 'e4'));
 });
 
+test('a side on move with no cards and no deck left loses', () => {
+  const g = new Game();
+  g.hands.w = []; g.decks.w.draw = []; g.decks.w.discard = [];
+  g.play('w', -1, 'e2', 'e4');
+  assert.deepStrictEqual(g.result, { winner: 'b', reason: 'No cards left' });
+});
+
 console.log(`\n${passed} passed${failed ? `, ${failed} FAILED` : ''}`);
 if (failed) process.exit(1);
