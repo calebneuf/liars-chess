@@ -7,7 +7,7 @@ Play it at https://chess.theneufies.com.
 
 ## How to play
 
-1. **Lives.** You start with 6 lives, and your hand size is your lives: 6 cards (White starts with 5 to offset the first move).
+1. **Lives.** You start with 6 lives, and your hand size is your lives: 6 cards (White starts with 5 to offset the first move). Your hand never drops below 3 cards, even at fewer lives.
 2. **Your deck.** Each player has their own 19-card deck: 8 pawns, 2 knights, 2 bishops, 2 rooks, 1 queen, 2 kings and 2 **wilds** that count as any piece.
 3. **Turn.** Pick a card, then make any legal chess move. The card goes on the table face-down, then you draw back up to your hand size.
 4. **Bluff.** The card does not have to match the piece you moved. Your opponent sees the move but not the card.

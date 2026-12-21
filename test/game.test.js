@@ -434,7 +434,7 @@ test('a reshuffle that leaves no card to draw does not crash a move', () => {
   assert.doesNotThrow(() => g.fill('b', 5));
   assert.ok(g.hands.b.length < 5, 'hand stays short instead of crashing');
 });
-
+
 test('a side that accepts its last card still has a card to play', () => {
   const g = new Game();
   g.decks.w.draw = []; g.decks.w.discard = [];
@@ -457,6 +457,14 @@ test('a side on move with no cards and no deck left loses', () => {
   g.hands.w = []; g.decks.w.draw = []; g.decks.w.discard = [];
   g.play('w', -1, 'e2', 'e4');
   assert.deepStrictEqual(g.result, { winner: 'b', reason: 'No cards left' });
+});
+
+test('hand size never drops below 3, even at fewer lives', () => {
+  const g = new Game();
+  g.lives.b = 2;
+  assert.strictEqual(g.handSize('b'), 3);
+  g.lives.b = 6;
+  assert.strictEqual(g.handSize('b'), 6);
 });
 
 console.log(`\n${passed} passed${failed ? `, ${failed} FAILED` : ''}`);

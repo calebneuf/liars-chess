@@ -10,11 +10,13 @@ const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: '
 // piece's card. Kings and wilds always stay.
 const DECK = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 2, w: 2 };
 const PIECES = ['p', 'n', 'b', 'r', 'q', 'k'];
-// Your hand size is your life total. A doubt flips the card at once; whoever
-// was wrong (the liar, or the doubter of an honest card) loses a life: they
-// give up a card of their choice, face-up, and their hand is one smaller for
-// good. At 0 lives you lose. White moves first, so starts one card short.
+// Your hand size is your life total, but never fewer than MIN_HAND. A doubt
+// flips the card at once; whoever was wrong (the liar, or the doubter of an
+// honest card) loses a life: they give up a card of their choice, face-up, and
+// their hand is one smaller for good (down to MIN_HAND). At 0 lives you lose.
+// White moves first, so starts one card short.
 const LIVES = 6;
+const MIN_HAND = 3;
 
 let nextCardId = 0;
 const other = (c) => (c === 'w' ? 'b' : 'w');
@@ -85,9 +87,9 @@ class Game {
     this.frames[0].hands = this.handTypes();
   }
 
-  // How many cards you draw back up to: your lives.
+  // How many cards you draw back up to: your lives, but never fewer than 3.
   handSize(color) {
-    return this.lives[color];
+    return Math.max(MIN_HAND, this.lives[color]);
   }
 
   // Both hands as card types, for the review.
@@ -289,7 +291,9 @@ class Game {
     if (this.pending && this.pending.by === color) throw new Error('Wait for your opponent.');
     if (this.losing) throw new Error('Waiting for a card to be given up.');
     // A hand can be short after a reshuffle; draw up to it before the card pick.
-    const early = this.fill(color);
+    // Only an empty hand needs a draw before the card pick. A reshuffle here would
+    // run while the chosen card is still in hand, so it is left to the refill after the move.
+    const early = this.hands[color].length ? { drew: [], reshuffled: null } : this.fill(color);
     if (this.noCardsCheck()) return this.bump({ type: 'accept', by: color });
     const idx = this.hands[color].findIndex((c) => c.id === cardId);
     if (idx < 0) throw new Error('Pick a card from your hand first.');
