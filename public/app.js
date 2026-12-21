@@ -1422,6 +1422,15 @@
       goFrame(to);
     });
 
+    // A soft glow from the top or bottom edge shows whose move it is:
+    // top = the opponent, bottom = you. Nothing shows once the game is over.
+    function paintTurnGlow() {
+      const playing = me === 'w' || me === 'b';
+      const actor = S.losing ? S.losing.by : S.fen.split(' ')[1];
+      document.body.classList.remove('glow-top', 'glow-bottom');
+      if (playing && !S.result) document.body.classList.add(actor === me ? 'glow-bottom' : 'glow-top');
+    }
+
     function renderStatus() {
       const st = $('status');
       const P = S.pending;
@@ -1626,6 +1635,7 @@
       renderReview();
       renderLedger();
       renderStatus();
+      paintTurnGlow();
       renderResult();
 
       if (ev && ev.type === 'doubt') {

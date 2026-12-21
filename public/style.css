@@ -488,6 +488,16 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .rvc.played.lie .face { box-shadow: 0 0 0 3px #a55cf0, 0 6px 14px #0008; }
 .rvc.played.lie::after { content: "🤥"; position: absolute; right: -8px; top: -10px; font-size: 18px; }
 body { --rvw: 54px; --rvh: calc(var(--rvw) * 1.4 + 8px); }
+
+/* Turn glow: a soft light from the edge of whoever is to move. */
+body::before, body::after {
+  content: ''; position: fixed; left: 0; right: 0; height: 36vh;
+  pointer-events: none; opacity: 0; z-index: 0;
+  transition: opacity 0.5s ease;
+}
+body::before { top: 0; background: linear-gradient(rgba(232, 197, 71, 0.2), transparent); }
+body::after { bottom: 0; background: linear-gradient(transparent, rgba(232, 197, 71, 0.2)); }
+body.glow-top::before, body.glow-bottom::after { opacity: 1; }
 body.reviewing .play .handrow { display: none; }
 @media (min-width: 1000px) {
   /* The board gives up room for two hand rows while reviewing. */
