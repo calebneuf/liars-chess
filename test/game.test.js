@@ -445,5 +445,12 @@ test('a side that accepts its last card still has a card to play', () => {
   assert.doesNotThrow(() => g.play('w', g.hands.w[0].id, 'g1', 'f3'));
 });
 
+test('a short hand refills before the card pick when the deck has cards', () => {
+  const g = new Game();
+  const spare = { id: 999111, type: 'p' };
+  g.hands.w = []; g.decks.w.draw = [spare]; g.decks.w.discard = [];
+  assert.doesNotThrow(() => g.play('w', spare.id, 'e2', 'e4'));
+});
+
 console.log(`\n${passed} passed${failed ? `, ${failed} FAILED` : ''}`);
 if (failed) process.exit(1);

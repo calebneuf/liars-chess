@@ -278,6 +278,8 @@ class Game {
     if (this.chess.turn() !== color) throw new Error('Not your turn.');
     if (this.pending && this.pending.by === color) throw new Error('Wait for your opponent.');
     if (this.losing) throw new Error('Waiting for a card to be given up.');
+    // A hand can be short after a reshuffle; draw up to it before the card pick.
+    const early = this.fill(color);
     const idx = this.hands[color].findIndex((c) => c.id === cardId);
     if (idx < 0) throw new Error('Pick a card from your hand first.');
 
@@ -316,7 +318,10 @@ class Game {
     this.log.push(entry);
     this.frames.push({ kind: 'move', fen: this.chess.fen(), from: move.from, to: move.to, entry: this.log.length - 1, hands: heldBefore, played: idx });
     this.pending = { by: color, card, move, wasInCheck, entry };
-    const { drew, reshuffled } = this.fill(color);
+    const late = this.fill(color);
+    // Report every draw this move caused, including the one before the card pick.
+    const drew = [...early.drew, ...late.drew];
+    const reshuffled = late.reshuffled || early.reshuffled;
     this.lastMove = { from: move.from, to: move.to };
     this.drawOffer = null;
     if (this.clock) {
