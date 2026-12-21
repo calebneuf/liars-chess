@@ -413,5 +413,16 @@ test('clocks stop while a card is being given up, and it saves and loads', () =>
   assert.strictEqual(h.running, 'b');
 });
 
+test('a refused move does not accept the opponent\'s pending card', () => {
+  const g = new Game();
+  g.play('w', give(g, 'w', 'p'), 'e2', 'e3');
+  assert.ok(g.pending, 'white move is pending');
+  const card = give(g, 'b', 'p');
+  assert.throws(() => g.play('b', card, 'h7', 'd4'), /Illegal move/);
+  assert.ok(g.pending, 'still pending after a refused move');
+  assert.strictEqual(g.log[0].status, 'pending', 'not marked accepted');
+  assert.ok(g.hands.b.some((c) => c.id === card), 'black keeps the card it tried');
+});
+
 console.log(`\n${passed} passed${failed ? `, ${failed} FAILED` : ''}`);
 if (failed) process.exit(1);

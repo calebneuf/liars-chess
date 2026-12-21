@@ -278,6 +278,12 @@ class Game {
     const idx = this.hands[color].findIndex((c) => c.id === cardId);
     if (idx < 0) throw new Error('Pick a card from your hand first.');
 
+    // Refuse an illegal move before anything changes: accepting the opponent's
+    // pending card must not happen for a move that is then refused.
+    if (!this.chess.moves({ square: from, verbose: true }).some((m) => m.to === to)) {
+      throw new Error('Illegal move.');
+    }
+
     // Moving is how you accept your opponent's last move.
     if (this.pending) {
       this.resolveAccept();

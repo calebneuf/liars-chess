@@ -94,9 +94,10 @@ const newId = (n) => crypto.randomBytes(n).toString('base64url');
 
 // ----- saving -----
 
-function snapshot() {
+function snapshot(skip = new Set()) {
   const out = [];
   for (const [id, r] of rooms) {
+    if (skip.has(id)) continue;
     out.push({ id, time: r.time, hard: r.hard, openSpec: r.openSpec, listed: r.listed, created: r.created, seats: r.seats, touched: r.touched, rematch: [...r.rematch], game: r.game.toJSON() });
   }
   return JSON.stringify({ v: 1, savedAt: Date.now(), rooms: out });
@@ -113,14 +114,16 @@ function saveNow() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     let data = snapshot();
-    // Keep the save small: drop the oldest idle games until it fits.
+    // Keep the save file small: leave the oldest idle games out of it. They
+    // stay in memory until the next restart, so players can still join them.
     if (data.length > LIMITS.saveBytes) {
+      const skip = new Set();
       for (const [id] of idleRooms()) {
-        rooms.delete(id);
-        data = snapshot();
+        skip.add(id);
+        data = snapshot(skip);
         if (data.length <= LIMITS.saveBytes) break;
       }
-      console.log(`Save over ${LIMITS.saveBytes} bytes: trimmed to ${rooms.size} game(s)`);
+      console.log(`Save over ${LIMITS.saveBytes} bytes: left ${skip.size} idle game(s) out of the file`);
     }
     const tmp = SAVE_FILE + '.tmp';
     fs.writeFileSync(tmp, data);

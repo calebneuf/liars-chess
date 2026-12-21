@@ -433,6 +433,10 @@
     let rematch = [];
     let pos = {};
     let lastSeq = 0;
+    // Set on (re)connect: the first state after it is a catch-up, so any event
+    // in it happened while we were away and must not replay its sound or animation.
+    let resync = false;
+    let giveSentAt = -1; // the state seq a give-up was sent for
     let selCard = null;
     let selSq = null;
     let drag = null;
@@ -486,6 +490,7 @@
       ws.onopen = () => {
         clearTimeout(stuck);
         tries = 0;
+        resync = true;
         ws.send(JSON.stringify({ t: 'join', room, token: store.get(tokenKey), name: store.get('oc-name') }));
       };
       ws.onmessage = (e) => {
@@ -501,6 +506,9 @@
         } else if (m.t === 'error') {
           sfx.err();
           toast(m.message);
+          // A refused move may have been shown on the board (an optimistic drop).
+          // Put back the last real position.
+          if (lastMsg && !m.fatal) apply(lastMsg);
           if (m.fatal) {
             fatal = true;
             $('status').textContent = m.message;
@@ -856,7 +864,8 @@
         el.dataset.type = okType(c.type);
         el.addEventListener('click', () => {
           if (handEl.classList.contains('giveup')) {
-            handEl.classList.remove('giveup');
+            if (giveSentAt === lastSeq) return; // already sent for this state
+            giveSentAt = lastSeq;
             selCard = null;
             sfx.select();
             send({ t: 'giveup', cardId: c.id });
@@ -1544,7 +1553,8 @@
       rematch = m.rematch || [];
       if (orient !== flipped()) buildBoard();
       pos = parseFen(S.fen);
-      const firstLoad = lastSeq === 0 && !handEls.size;
+      const firstLoad = (lastSeq === 0 && !handEls.size) || resync;
+      resync = false;
       const ev = !firstLoad && S.event && S.event.seq > lastSeq ? S.event : null;
       lastSeq = S.seq;
       if (S.seq === 0 || (S.event == null && lastSeq === 0)) resultHidden = false;
@@ -1615,6 +1625,8 @@
 
       if (ev && ev.type === 'doubt') {
         setTimeout(() => {
+          // A newer state (next move, game over) has landed: its own effects own the screen now.
+          if (lastSeq !== ev.seq) return;
           if (ev.honest) {
             sfx.honest();
             stamp('HONEST', true);
