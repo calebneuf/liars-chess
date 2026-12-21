@@ -491,6 +491,7 @@
         clearTimeout(stuck);
         tries = 0;
         resync = true;
+        giveSentAt = -1; // a give-up sent on the old socket was lost; allow a new one
         ws.send(JSON.stringify({ t: 'join', room, token: store.get(tokenKey), name: store.get('oc-name') }));
       };
       ws.onmessage = (e) => {
@@ -522,7 +523,12 @@
         setTimeout(connect, tries++ ? 1000 : 300);
       };
     }
-    const send = (msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
+    // Returns false (and says so) when the socket is down, instead of dropping silently.
+    const send = (msg) => {
+      if (ws && ws.readyState === 1) { ws.send(JSON.stringify(msg)); return true; }
+      toast('Reconnecting. Try again in a moment.');
+      return false;
+    };
     connect();
 
     // ----- board geometry -----
@@ -865,10 +871,9 @@
         el.addEventListener('click', () => {
           if (handEl.classList.contains('giveup')) {
             if (giveSentAt === lastSeq) return; // already sent for this state
-            giveSentAt = lastSeq;
             selCard = null;
             sfx.select();
-            send({ t: 'giveup', cardId: c.id });
+            if (send({ t: 'giveup', cardId: c.id })) giveSentAt = lastSeq;
             return;
           }
           selCard = selCard === c.id ? null : c.id;

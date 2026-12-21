@@ -161,6 +161,9 @@ class Game {
       if (!d.draw.length) {
         if (!d.discard.length) break;
         reshuffled = this.reshuffle(color);
+        // The reshuffle can leave nothing to draw (its only cards were extras it
+        // removed). Stop here; the hand simply stays short.
+        if (!d.draw.length) break;
       }
       const card = d.draw.pop();
       this.hands[color].push(card);
@@ -328,6 +331,8 @@ class Game {
     const p = this.pending;
     p.entry.status = 'accepted';
     this.discardPlayed(p);
+    // The card went to discard; if it was the owner's last card, draw it back now.
+    this.fill(p.by);
     this.pending = null;
     this.checkEnd(this.countPosition());
   }
@@ -404,6 +409,7 @@ class Game {
     this.lives[color]--;
     if (L.entry) L.entry.lost = { color, card: card ? card.type : null };
     this.losing = null;
+    this.fill(color);
     if (this.lives[color] <= 0) this.result = { winner: other(color), reason: 'Out of lives' };
     this.bump({ type: 'giveup', by: color, card: card ? card.type : null, cardId: card ? card.id : null, lives: this.lives[color] });
   }

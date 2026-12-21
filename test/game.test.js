@@ -424,5 +424,26 @@ test('a refused move does not accept the opponent\'s pending card', () => {
   assert.ok(g.hands.b.some((c) => c.id === card), 'black keeps the card it tried');
 });
 
+test('a reshuffle that leaves no card to draw does not crash a move', () => {
+  const g = new Game();
+  // Empty draw pile, and the reshuffle leaves nothing to draw.
+  g.hands.b = [];
+  g.decks.b.draw = [];
+  g.decks.b.discard = [{ card: { id: 999001, type: 'p' }, entry: null }];
+  g.reshuffle = () => { g.decks.b.draw = []; return { removed: [], added: [] }; };
+  assert.doesNotThrow(() => g.fill('b', 5));
+  assert.ok(g.hands.b.length < 5, 'hand stays short instead of crashing');
+});
+
+test('a side that accepts its last card still has a card to play', () => {
+  const g = new Game();
+  g.decks.w.draw = []; g.decks.w.discard = [];
+  g.hands.w = [g.hands.w[0]]; g.lives.w = 1;
+  g.play('w', g.hands.w[0].id, 'e2', 'e4');
+  g.play('b', g.hands.b[0].id, 'e7', 'e5'); // accepts White's move; its card goes to discard
+  assert.ok(g.hands.w.length >= 1, 'white has a card again');
+  assert.doesNotThrow(() => g.play('w', g.hands.w[0].id, 'g1', 'f3'));
+});
+
 console.log(`\n${passed} passed${failed ? `, ${failed} FAILED` : ''}`);
 if (failed) process.exit(1);
