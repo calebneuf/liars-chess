@@ -23,7 +23,7 @@ const LIMITS = {
   newWindow: 10 * 60000, // ...per 10 minutes
   socketsPerIp: num(process.env.MAX_SOCKETS_PER_IP, 12),
   sockets: num(process.env.MAX_SOCKETS, 600),
-  msgBurst: 20, // messages one connection may send in a burst...
+  msgBurst: 40, // messages one connection may send in a burst...
   msgPerSec: 4, // ...refilling at this rate
   msgBytes: 2048,
 };
@@ -176,7 +176,9 @@ app.post('/api/new', (req, res) => {
   if (!allowNewGame(clientIp(req))) return res.status(429).json({ error: 'Too many new games. Wait a few minutes.' });
   if (rooms.size >= LIMITS.rooms) {
     // Make room by dropping the oldest game nobody is in.
-    const idle = idleRooms();
+    // Never drop a game made in the last 30 minutes: its players may not have
+    // opened the link yet.
+    const idle = idleRooms().filter(([, r]) => Date.now() - r.created > 30 * 60000);
     if (!idle.length) return res.status(503).json({ error: 'The server is full right now. Try again soon.' });
     rooms.delete(idle[0][0]);
   }
@@ -323,6 +325,8 @@ wss.on('connection', (ws, req) => {
     } catch {
       return;
     }
+    // Only objects are messages: "null" or "5" parse fine but have no .t.
+    if (!msg || typeof msg !== 'object') return send(ws, { t: 'error', message: 'Bad message.' });
     if (msg.t === 'join') return join(ws, msg);
     const room = ws.room;
     if (!room) return;
